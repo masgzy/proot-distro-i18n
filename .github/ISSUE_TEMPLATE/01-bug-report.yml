@@ -1,63 +1,33 @@
-name: "Bug report"
-description: "Tell us about issue with proot-distro utility"
+name: "Bug 报告"
+description: "报告 proot-distro 使用中遇到的问题"
 title: "[Bug]: "
 labels: ["bug report"]
 body:
   - type: markdown
     attributes:
       value: |
-        This is a bug tracker of the PRoot Distro - a helper script for PRoot to manage distribution installations. Please use it accordingly to selected ticket type.
+        这是 PRoot Distro 的 bug 追踪器——一个用于管理发行版安装的 PRoot 辅助工具。请按所选的工单类型正确使用。
 
-        You acknowledge that false or incomplete information will make debugging impossible and you agree to collaborate with maintainers. We may request specific details or to run commands to get more information about the issue.
+        维护者可能在信息不足或问题属于用户操作失误时直接关闭 bug 报告。
+
+        > [!IMPORTANT]
+        > 发行版本身的 bug 报告将被驳回
   - type: textarea
     attributes:
-      label: Problem description
+      label: 问题描述
       description: |
-        A clear and concise description of what the problem is. Issue must be backed by proof: log, screenshot, video recording and everything else that will help us to understand the situation.
-    validations:
-      required: true
-  - type: textarea
-    attributes:
-      label: What steps will reproduce the bug?
-      description: |
-        Give step-by-step instructions to reproduce issue with 100% success rate.
+        清晰简洁地描述问题。可以附上日志、截图、屏幕录像等有助于理解问题的材料。
     validations:
       required: true
   - type: textarea
     attributes:
-      label: What is the expected behavior?
-  - type: input
-    attributes:
-      label: Android OS version
+      label: 复现步骤
       description: |
-        Android version number (e.g. 7.0). If you use proot-distro on a genuine Linux host, put here value 'PC', optionally with name of distribution.
+        导致问题出现的具体操作步骤。
     validations:
       required: true
-  - type: input
+  - type: textarea
     attributes:
-      label: Kernel information (uname -a)
+      label: 预期行为
       description: |
-        Put here a complete output of `uname -a`.
-    validations:
-      required: true
-  - type: input
-    attributes:
-      label: PRoot-Distro version
-      description: |
-        Put here information from `apt show proot-distro` or from `proot-distro help` version footer.
-    validations:
-      required: true
-  - type: input
-    attributes:
-      label: PRoot version
-      description: |
-        Put here information from `proot --version`.
-    validations:
-      required: true
-  - type: input
-    attributes:
-      label: Termux application version
-      description: |
-        Full version information about Termux app. Tell whether this is Play Store build, F-Droid or something else. Put value 'PC' if you run proot-distro on a genuine Linux host and not on Termux.
-    validations:
-      required: true
+        你认为应该发生什么？

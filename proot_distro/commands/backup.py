@@ -70,6 +70,7 @@ from proot_distro.paths import (
     container_is_installed, container_manifest, container_rootfs,
     open_container_pair,
 )
+from proot_distro.i18n import _
 
 
 # Maps file-extension suffixes to tarfile compression identifiers.
@@ -461,11 +462,11 @@ def command_backup(args) -> None:
     manifest_path = container_manifest(container_name)
 
     if not container_is_installed(container_name):
-        crit_error(f"container '{container_name}' does not exist.")
+        crit_error(_("container '{container_name}' does not exist.", container_name = container_name))
         sys.exit(1)
 
     if output_path is not None and not output_path:
-        crit_error("output file path cannot be empty.")
+        crit_error(_("output file path cannot be empty."))
         sys.exit(1)
 
     if output_path:
@@ -532,14 +533,14 @@ def _run_backup(
     container_fd, rootfs_fd, container_name, rootfs_dir, manifest_path,
     output_path, compression, verbose,
 ):
-    log_info(f"Backing up '{container_name}'...")
+    log_info(_("Backing up '{container_name}'...", container_name = container_name))
 
     if output_path:
-        log_info(f"Will write backup data to '{output_path}'.")
+        log_info(_("Will write backup data to '{output_path}'.", output_path = output_path))
     else:
-        log_info("Will write backup data to stdout.")
+        log_info(_("Will write backup data to stdout."))
 
-    log_info("Fixing file permissions in rootfs...")
+    log_info(_("Fixing file permissions in rootfs..."))
     _fix_permissions(container_fd, rootfs_dir)
 
     # Pre-compute total size of payload bytes to drive the progress bar.
@@ -577,7 +578,7 @@ def _run_backup(
 
     done_size = 0
 
-    log_info("Archiving the container...")
+    log_info(_("Archiving the container..."))
 
     # Redraw threshold: update the bar at most once per 256 KiB read so
     # the _ReadCounter callback doesn't cause excessive stderr writes.
@@ -598,7 +599,7 @@ def _run_backup(
         if verbose:
             # The arcname carries the rootfs entry's own name, which the
             # guest chose; an ESC in one repaints the terminal.
-            log_info(f"Adding: '{quote_path(arc)}'")
+            log_info(_("Adding: '{arc}'", arc=quote_path(arc)))
         _draw_bar()
 
     def _open_archive():
@@ -630,11 +631,11 @@ def _run_backup(
                         manifest_path, _archive)
 
         clear_bar()
-        log_info("Finished backing up.")
+        log_info(_("Finished backing up."))
 
     except KeyboardInterrupt:
         clear_bar()
-        log_error("Aborted by user.")
+        log_error(_("Aborted by user."))
         if output_path:
             try:
                 os.remove(output_path)
@@ -643,7 +644,7 @@ def _run_backup(
         sys.exit(1)
     except (OSError, tarfile.TarError) as exc:
         clear_bar()
-        log_error(f"Failed to create backup archive: {quote_error(exc)}")
+        log_error(_("Failed to create backup archive: {exc}", exc = quote_error(exc)))
         if output_path:
             try:
                 os.remove(output_path)

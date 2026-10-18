@@ -1,10 +1,10 @@
-name: "Question"
-description: "Have questions about Proot-Distro? Ask us."
-title: "[General]: "
+name: "提问"
+description: "有关于 proot-distro 的问题？来问吧。"
+title: "[一般]: "
 labels: [question]
 body:
   - type: textarea
     attributes:
-      label: Question
+      label: 问题
     validations:
       required: true

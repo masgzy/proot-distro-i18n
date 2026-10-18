@@ -51,6 +51,7 @@ from proot_distro.helpers.docker import (
 )
 from proot_distro.progress import fmt_size
 from proot_distro.helpers.tar_extract import extract_tar_to_rootfs
+from proot_distro.i18n import _
 
 
 # Copy/hash slice for layer blobs coming out of an OCI archive.
@@ -422,7 +423,7 @@ def _extract_oci(tf, member_map, rootfs_fd, dist_arch):
                      f"{i + 1}/{n_layers}{size_str}...")
             layer_fd = _oci_cache_layer(tf, member_map, digest)
 
-        log_info(f"{short_id}: Applying layer {i + 1}/{n_layers}...")
+        log_info(_("{short_id}: Applying layer {index}/{n_layers}...", short_id = short_id, index = i + 1, n_layers = n_layers))
         try:
             apply_layer(layer_fd, rootfs_fd, digest=digest)
         finally:
@@ -520,7 +521,7 @@ def install_from_local_file(
         # order, so random access — and therefore an index — is required.
         with tarfile.open(archive_path, "r:*") as tf:
             if progress_active():
-                log_info("Indexing OCI archive...")
+                log_info(_("Indexing OCI archive..."))
                 sys.stderr.flush()
             try:
                 member_map = _index_oci_members(tf)

@@ -1,18 +1,18 @@
-name: "Feature request"
-description: "Tell us about function you want to see in proot-distro"
-title: "[Feature]: "
+name: "功能请求"
+description: "提出你希望 proot-distro 添加的功能"
+title: "[功能]: "
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        This is a bug tracker of the PRoot Distro - a helper script for PRoot to manage distribution installations. Please use it accordingly to selected ticket type.
+        这是 PRoot Distro 的 bug 追踪器——一个用于管理发行版安装的 PRoot 辅助工具。请按所选的工单类型正确使用。
 
-        It is not guaranteed that a specific requested feature will be implemented. This depends on many factors including feature complexity or whether feature fits into project purposes and architecture.
+        不保证特定功能一定会被实现。这取决于多种因素，包括功能复杂度以及功能是否符合项目目标和架构。
   - type: textarea
     attributes:
-      label: Feature description
+      label: 功能描述
       description: |
-        A clear and concise description of a feature you would like to see in `proot-distro`.
+        清晰简洁地描述你希望在 `proot-distro` 中看到的功能。
     validations:
       required: true

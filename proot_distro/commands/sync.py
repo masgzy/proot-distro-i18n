@@ -74,6 +74,7 @@ import zlib
 from contextlib import ExitStack
 
 from proot_distro import dirfd
+from proot_distro.i18n import _
 from proot_distro.message import (
     log_info, log_error, crit_error, quote_path,
 )
@@ -932,7 +933,7 @@ def _do_sync(src, dest, verbose, use_checksum, delete):
     # removed, so the flag was accepted and quietly ignored -- rsync says
     # so out loud instead of leaving the user to discover it.
     if delete and not src_is_dir:
-        crit_error("option '--delete' needs a directory as the source.")
+        crit_error(_("option '--delete' needs a directory as the source."))
         sys.exit(1)
 
     # If src is a file and dest is an existing dir, place file inside it.
@@ -946,7 +947,7 @@ def _do_sync(src, dest, verbose, use_checksum, delete):
     # can no longer hide that they overlap.
     refuse_src_dest_overlap(src, src_path, dest, dest_path, pruning=delete)
 
-    log_info("Synchronizing files...")
+    log_info(_("Synchronizing files..."))
     log_info(f"Source: '{quote_path(src_path)}'")
     log_info(f"Destination: '{quote_path(dest_path)}'")
 
@@ -979,7 +980,7 @@ def _do_sync(src, dest, verbose, use_checksum, delete):
                 _sync_single(src_pin, dest_pin, ctx)
         except KeyboardInterrupt:
             clear_bar()
-            log_error("Aborted by user.")
+            log_error(_("Aborted by user."))
             sys.exit(1)
         except OSError as exc:
             # The net `copy` has always had. Every call the passes make is
@@ -1002,7 +1003,7 @@ def _do_sync(src, dest, verbose, use_checksum, delete):
         log_error(f"Error: {ctx.failures} {plural} could not be "
                   f"transferred.")
         sys.exit(1)
-    log_info("Finished synchronizing.")
+    log_info(_("Finished synchronizing."))
 
 
 def _sync_single(src_pin, dest_pin, ctx):

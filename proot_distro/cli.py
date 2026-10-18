@@ -36,6 +36,7 @@ import subprocess
 import sys
 
 from proot_distro.constants import IS_TERMUX, PROGRAM_NAME
+from proot_distro.i18n import _
 from proot_distro.message import C, msg, set_quiet, crit_error
 from proot_distro.arch import get_proot_bin
 from proot_distro.parser import (
@@ -58,6 +59,7 @@ from proot_distro.commands.build import command_build
 from proot_distro.commands.push import command_push
 from proot_distro.commands.ps import command_ps
 from proot_distro.commands.kill import command_kill
+from proot_distro.commands.mirror import command_mirror
 from proot_distro.commands.search import command_search
 
 
@@ -78,6 +80,7 @@ _COMMAND_HANDLERS = {
     "push":        command_push,
     "ps":          command_ps,
     "kill":        command_kill,
+    "mirror":      command_mirror,
     "search":      command_search,
     "help":        command_help,
 }
@@ -87,8 +90,25 @@ def _sigquit_to_keyboard_interrupt(_signum, _frame):
     raise KeyboardInterrupt()
 
 
+def _warn_if_root() -> None:
+    if os.getuid() == 0:
+        msg()
+        msg(f"{C['BRED']}{_('Warning')}: {PROGRAM_NAME} "
+            f"{_('should not be executed as root user. Do not send bug reports about messed up Termux environment, lost data and bricked devices.')}"
+            f"{C['RST']}")
+        msg()
+
+
 def _refuse_nested_proot() -> None:
-    """Exit when we're running inside a proot — nested proot is unsupported."""
+    """Exit when we're running inside a proot — nested proot is unsupported.
+
+    Single read of /proc/self/status; the TracerPid line is enough to
+    decide. We avoid the second /proc/<pid>/status open when TracerPid
+    is 0 (the common case), short-circuiting the hot path.
+
+    Defensive parsing: if /proc/self/status is malformed (TracerPid line
+    missing or non-numeric), we skip the check rather than crashing.
+    """
     err_message = (
         f"attempted to run {PROGRAM_NAME} in a proot session. "
         "Please check your system configuration to ensure that this program "
@@ -103,20 +123,31 @@ def _refuse_nested_proot() -> None:
             for line in fh:
                 if not line.startswith("TracerPid:"):
                     continue
-                tracer_pid = int(line.split()[1])
+                parts = line.split()
+                if len(parts) < 2:
+                    continue
+                try:
+                    tracer_pid = int(parts[1])
+                except ValueError:
+                    continue
                 if tracer_pid == 0:
-                    return
+                    return  # common case: not traced
                 try:
                     with open(f"/proc/{tracer_pid}/status") as tfh:
                         for tline in tfh:
                             if tline.startswith("Name:") and "proot" in tline:
-                                crit_error(err_message)
+                                crit_error(_(err_message))
                                 sys.exit(1)
                 except OSError:
                     return
                 return
     except OSError:
         pass
+
+
+# Commands that never invoke proot — exempt from the proot-on-PATH
+# startup probe. Documented inline so future commands can opt in.
+_PROOT_EXEMPT_COMMANDS = frozenset({"build", "push", "kill", "ps", "mirror", "search", "help"})
 
 
 def ensure_proot_installed() -> None:
@@ -138,20 +169,20 @@ def ensure_proot_installed() -> None:
         return
 
     msg()
-    crit_error("proot utility does not exist on your system.")
+    crit_error(_("proot utility does not exist on your system."))
     msg()
 
     if not IS_TERMUX:
         sys.exit(1)
 
     if not sys.stdin.isatty():
-        msg(f"{C['CYAN']}Install it with: "
+        msg(f"{C['CYAN']}{_('Install it with: ')}"
             f"{C['GREEN']}pkg install proot{C['RST']}")
         msg()
         sys.exit(1)
 
     sys.stderr.write(
-        f"{C['CYAN']}Would you like to install it now? [y/N] {C['RST']}"
+        f"{C['CYAN']}{_('Would you like to install it now? [y/N] ')}{C['RST']}"
     )
     sys.stderr.flush()
     try:
@@ -160,7 +191,7 @@ def ensure_proot_installed() -> None:
         answer = ""
     if answer not in ("y", "yes"):
         msg()
-        msg(f"{C['CYAN']}Install it manually with: "
+        msg(f"{C['CYAN']}{_('Install it manually with: ')}"
             f"{C['GREEN']}pkg install proot{C['RST']}")
         msg()
         sys.exit(1)
@@ -170,7 +201,7 @@ def ensure_proot_installed() -> None:
         subprocess.run(["pkg", "install", "-y", "-q", "proot"], check=True)
     except (subprocess.CalledProcessError, FileNotFoundError) as exc:
         msg()
-        crit_error(f"failed to install proot: {exc}")
+        crit_error(_("failed to install proot: {exc}", exc=exc))
         msg()
         sys.exit(1)
 
@@ -185,11 +216,14 @@ def _ensure_proot_available(first_canonical: str) -> None:
     Dockerfile and refuses only when RUN (or ONBUILD RUN) is actually
     present. `kill` and `ps` are exempt too: they only inspect and
     signal already-running sessions via the session registry and never
-    invoke proot. So is `search`, which only queries Docker Hub —
-    refusing to look up an image because the runtime for it is not
-    installed yet would be backwards.
+    invoke proot. `mirror` is exempt as well: it only does HTTP probes
+    against registries and never invokes proot, so users can fix a
+    broken registry source even without proot installed. `help` is
+    exempt because help text should always render. So is `search`,
+    which only queries Docker Hub — refusing to look up an image
+    because the runtime for it is not installed yet would be backwards.
     """
-    if first_canonical in ("build", "push", "kill", "ps", "search"):
+    if first_canonical in _PROOT_EXEMPT_COMMANDS:
         return
     ensure_proot_installed()
 
@@ -221,7 +255,7 @@ def _reject_unknown_command(raw_args) -> None:
         and first not in ALIAS_TO_CANONICAL
     ):
         msg()
-        crit_error(f"unknown command '{first}'.")
+        crit_error(_("unknown command '{first}'.", first=first))
         command_help()
         msg()
         sys.exit(1)
@@ -249,21 +283,27 @@ def main() -> None:
     Validates the runtime environment, parses arguments, and dispatches
     to the chosen command's handler.
     """
-    # Route SIGQUIT (Ctrl-\) through KeyboardInterrupt so every
-    # `except KeyboardInterrupt` block in the codebase handles it the
-    # same as SIGINT (Ctrl-C). The default disposition of SIGQUIT is
-    # to terminate the process with a core dump, which would skip
+    # Route SIGQUIT (Ctrl-\), SIGTERM (kill default) and SIGHUP
+    # (terminal closed) through KeyboardInterrupt so every
+    # `except KeyboardInterrupt` block in the codebase handles them the
+    # same as SIGINT (Ctrl-C). The default disposition of these signals
+    # is to terminate the process immediately, which would skip
     # progress-bar cleanup, partial-file removal, and "Aborted by
     # user" messaging that the Ctrl-C handlers already provide.
-    signal.signal(signal.SIGQUIT, _sigquit_to_keyboard_interrupt)
+    for sig in (signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _sigquit_to_keyboard_interrupt)
 
     _refuse_nested_proot()
 
     first_canonical = ""
     if len(sys.argv) >= 2:
         first_canonical = ALIAS_TO_CANONICAL.get(sys.argv[1], sys.argv[1])
-    _ensure_proot_available(first_canonical)
 
+    # Help short-circuit: any -h/--help/--usage (top-level or per-command)
+    # is dispatched BEFORE the proot-on-PATH probe. Rationale: help text
+    # should always render, even on a fresh system where proot is not yet
+    # installed — the user needs to read `install --help` to know what to
+    # do. The probe still runs for non-help invocations.
     if len(sys.argv) < 2 or sys.argv[1] in (
         "-h", "--help", "help", "hel", "he", "h"
     ):
@@ -273,6 +313,8 @@ def main() -> None:
     raw_args = sys.argv[1:]
     if _dispatch_help(raw_args):
         sys.exit(0)
+
+    _ensure_proot_available(first_canonical)
 
     # Validate the command before argparse runs. An unknown subcommand
     # name causes _SubParsersAction to raise ArgumentError, which
@@ -286,7 +328,7 @@ def main() -> None:
     command = args.command
     if command is None:
         msg()
-        crit_error(f"unknown command '{raw_args[0]}'.")
+        crit_error(_("unknown command '{first}'.", first=raw_args[0]))
         command_help()
         msg()
         sys.exit(1)
@@ -306,12 +348,13 @@ def main() -> None:
     check_unknown = unknown
     if canonical in ("login", "run") and "--" in raw_args:
         sep_idx = raw_args.index("--")
-        _, check_unknown = parser.parse_known_args(raw_args[:sep_idx])
+        _parsed, check_unknown = parser.parse_known_args(raw_args[:sep_idx])
     if check_unknown:
         bad = check_unknown[0]
-        kind = "unrecognized option" if bad.startswith("-") else "unexpected argument"
+        kind = (_("unrecognized option") if bad.startswith("-")
+                else _("unexpected argument"))
         msg()
-        crit_error(f"{kind}: '{bad}'.")
+        crit_error(_("{kind}: '{bad}'.", kind=kind, bad=bad))
         if canonical in HELP_COMMANDS:
             HELP_COMMANDS[canonical]()
         msg()
@@ -320,7 +363,7 @@ def main() -> None:
     for arg_name, error_msg in required_args_for(canonical, args):
         if getattr(args, arg_name, None) is None:
             msg()
-            crit_error(error_msg)
+            crit_error(_(error_msg))
             if canonical in HELP_COMMANDS:
                 HELP_COMMANDS[canonical]()
             sys.exit(1)
@@ -329,17 +372,17 @@ def main() -> None:
 
     # Enable quiet mode globally before dispatch so helpers
     # (helpers/docker, helpers/download, etc.) silence their info
-    # lines and progress bars too. `list` and `ps` have different
-    # --quiet semantics (print names / PIDs only) and do not use
+    # lines and progress bars too. `list`, `ps` and `mirror` have different
+    # --quiet semantics (print names / PIDs / URLs only) and do not use
     # log_info(), so the global flag is left off for them. `search`
     # means both — bare names on stdout *and* no info lines, including
     # the retry notices its helper emits — so it keeps the flag.
-    if canonical not in ("list", "ps") and getattr(args, "quiet", False):
+    if canonical not in ("list", "ps", "mirror") and getattr(args, "quiet", False):
         set_quiet(True)
 
     handler = _COMMAND_HANDLERS.get(canonical)
     if handler is None:
-        crit_error(f"unknown command '{command}'.")
+        crit_error(_("unknown command '{command}'.", command=command))
         sys.exit(1)
 
     handler(args)

@@ -79,6 +79,7 @@ from proot_distro.paths import (
     container_dir, container_manifest, container_rootfs, open_container_dir,
 )
 from proot_distro.helpers.tar_extract import safe_resolve_parts
+from proot_distro.i18n import _
 
 
 # Magic-byte signatures used to identify compressed streams.
@@ -460,13 +461,13 @@ def command_restore(args) -> None:
 
     if archive:
         if not os.path.exists(archive):
-            crit_error(f"file '{archive}' does not exist.")
+            crit_error(_("file '{archive}' does not exist.", archive = archive))
             sys.exit(1)
         if os.path.isdir(archive):
-            crit_error(f"path '{archive}' is a directory.")
+            crit_error(_("path '{archive}' is a directory.", archive = archive))
             sys.exit(1)
         if not os.access(archive, os.R_OK):
-            crit_error(f"file '{archive}' is not readable.")
+            crit_error(_("file '{archive}' is not readable.", archive = archive))
             sys.exit(1)
     else:
         if sys.stdin.isatty():
@@ -476,7 +477,7 @@ def command_restore(args) -> None:
             HELP_COMMANDS["restore"]()
             sys.exit(1)
 
-    log_info("Restoring container from the backup...")
+    log_info(_("Restoring container from the backup..."))
 
     done_size = 0
     total_size = 0
@@ -488,7 +489,7 @@ def command_restore(args) -> None:
         if verbose:
             # Straight off the archive, which is whatever the user was
             # handed: a member named with ESC repaints the terminal.
-            log_info(f"Extracting: '{quote_path(member_name)}'")
+            log_info(_("Extracting: '{member_name}'", member_name = quote_path(member_name)))
         if counter is not None and total_size:
             draw_bytes_bar(counter.count, total_size)
         else:
@@ -603,7 +604,7 @@ def command_restore(args) -> None:
                                       f"'{container_name}' is busy"
                                       f"{lock.holder_hint()}.")
                         sys.exit(1)
-                    log_info(f"Destination: {restore_name}")
+                    log_info(_("Destination: {restore_name}", restore_name = restore_name))
                 elif container_name != restore_name:
                     clear_bar()
                     log_error(f"Cannot restore: archive contains more than "
@@ -745,19 +746,23 @@ def command_restore(args) -> None:
 
         clear_bar()
 
-        log_info(f"Finished restoring the container '{restore_name}'.")
+        log_info(_("Finished restoring the container '{restore_name}'.", restore_name = restore_name))
 
     except KeyboardInterrupt:
         clear_bar()
-        log_error("Aborted by user.")
+        log_error(_("Aborted by user."))
         sys.exit(1)
     except (EOFError, OSError, tarfile.TarError) as exc:
         clear_bar()
-        log_error(f"Failed to restore container: {quote_error(exc)}")
+        log_error(_("Failed to restore container: {exc}", exc = quote_error(exc)))
         log_error(f"{C['BRED']}The archive either was corrupted or has "
                   f"unexpected structure.{C['RST']}")
         sys.exit(1)
     finally:
+        # Close raw_fh first, but don't let an OSError from close()
+        # prevent lock release — restore holds an *exclusive* lock and
+        # leaking it would make every subsequent command on this
+        # container report "busy".
         if raw_fh is not None:
             raw_fh.close()
         if dests is not None:

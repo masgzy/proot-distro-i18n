@@ -37,6 +37,7 @@
 import hashlib
 import http.client
 import os
+import socket
 import ssl
 import time
 import urllib.error
@@ -47,6 +48,7 @@ from proot_distro.atomic import atomic_write
 from proot_distro.constants import PROGRAM_NAME, PROGRAM_VERSION
 from proot_distro.message import msg, log_info, log_error, quote_path
 from proot_distro.progress import clear_bar, draw_bytes_bar, fmt_size
+from proot_distro.i18n import _
 
 
 __all__ = (
@@ -70,6 +72,91 @@ __all__ = (
     "retry_http",
     "sha256_file",
 )
+
+
+_insecure_ctx: ssl.SSLContext | None = None
+
+
+# TCP 接收缓冲区大小：2 MiB。详见 transport.py 中的说明。
+_SOCKET_RCVBUF = 1 << 21
+
+
+def _tune_socket(sock) -> None:
+    """在 TCP 连接建立前/后调优 socket 参数以提升下载吞吐量。
+
+    关键：SO_RCVBUF 应在 connect() 之前设置，使 TCP SYN 包能携带
+    更大的窗口缩放选项。如果连接已建立，后续 ACK 仍会广告更大的窗口，
+    但窗口缩放因子已固定。
+    """
+    if sock is None:
+        return
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except OSError:
+        pass
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, _SOCKET_RCVBUF)
+    except OSError:
+        pass
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, _SOCKET_RCVBUF)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# 调优的 HTTP/HTTPS 连接和 handler
+# ---------------------------------------------------------------------------
+# 在 TCP 握手前设置 SO_RCVBUF，使 SYN 包携带更大的窗口缩放选项。
+# transport.py 的 _build_opener() 也使用这些类。
+
+class TunedHTTPSConnection(http.client.HTTPSConnection):
+    """在 TCP 握手前调优 socket 参数的 HTTPS 连接。"""
+
+    def connect(self):
+        sock = socket.create_connection(
+            (self.host, self.port),
+            self.timeout,
+            self.source_address,
+        )
+        _tune_socket(sock)
+        if self._tunnel_host:
+            self.sock = sock
+            self._tunnel()
+        self.sock = self._context.wrap_socket(
+            sock, server_hostname=self.host,
+        )
+
+
+class TunedHTTPConnection(http.client.HTTPConnection):
+    """在 TCP 握手前调优 socket 参数的 HTTP 连接。"""
+
+    def connect(self):
+        sock = socket.create_connection(
+            (self.host, self.port),
+            self.timeout,
+            self.source_address,
+        )
+        _tune_socket(sock)
+        if self._tunnel_host:
+            self.sock = sock
+            self._tunnel()
+        else:
+            self.sock = sock
+
+
+class TunedHTTPSHandler(urllib.request.HTTPSHandler):
+    """使用调优连接的 HTTPS handler。"""
+
+    def https_open(self, req):
+        return self.do_open(TunedHTTPSConnection, req, context=self._context)
+
+
+class TunedHTTPHandler(urllib.request.HTTPHandler):
+    """使用调优连接的 HTTP handler。"""
+
+    def http_open(self, req):
+        return self.do_open(TunedHTTPConnection, req)
 
 
 # What a failed HTTP request raises, in one name. urllib wraps what it
@@ -397,8 +484,9 @@ def http_opener(*, insecure: bool = False, redirect=None):
     for handler in (
         urllib.request.ProxyHandler(),
         urllib.request.UnknownHandler(),
-        urllib.request.HTTPHandler(),
-        urllib.request.HTTPSHandler(context=context),
+        # TCP 调优的连接类（fork 优化）：在握手前设置 SO_RCVBUF/TCP_NODELAY
+        TunedHTTPHandler(),
+        TunedHTTPSHandler(context=context),
         urllib.request.HTTPDefaultErrorHandler(),
         redirect,
         urllib.request.HTTPErrorProcessor(),
@@ -414,11 +502,17 @@ def insecure_ssl_context() -> ssl.SSLContext:
     so an HTTPS endpoint with an untrusted/expired/self-signed certificate
     (or a hostname mismatch) can still be reached. This disables the
     protection TLS provides against impersonation — never the default.
+
+    The context is cached on first call (ssl.create_default_context()
+    costs ~1ms) — safe because the context is immutable after config.
     """
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
+    global _insecure_ctx
+    if _insecure_ctx is None:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        _insecure_ctx = ctx
+    return _insecure_ctx
 
 
 def is_cert_verification_error(exc: urllib.error.URLError) -> bool:
@@ -520,7 +614,18 @@ def retry_http(operation, *, what: str, max_retries: int = 5,
     retrying or logging — so the caller can translate it into a meaningful
     message. The original exception is likewise re-raised once every attempt is
     spent. *what* is a short label for the retry log line.
+
+    Robustness: ``max_retries < 1`` is clamped to 1 so the operation is
+    always attempted at least once. Previously ``max_retries=0`` would
+    silently skip the loop and return None, making callers believe the
+    download succeeded.
+
+    Retry delay uses exponential backoff: each retry waits
+    ``retry_delay * (2 ** attempt)`` seconds (5s, 10s, 20s, 40s...),
+    capped at 60s, so a flaky endpoint doesn't get hammered.
     """
+    if max_retries < 1:
+        max_retries = 1
     for attempt in range(max_retries):
         try:
             return operation()
@@ -529,11 +634,13 @@ def retry_http(operation, *, what: str, max_retries: int = 5,
         except NETWORK_ERRORS as exc:
             if not is_retryable_http_error(exc) or attempt >= max_retries - 1:
                 raise
+            # Exponential backoff: 5s, 10s, 20s, 40s... capped at 60s
+            delay = min(retry_delay * (2 ** attempt), 60)
             log_info(
                 f"{what}: attempt {attempt + 1}/{max_retries} failed "
-                f"({exc}); retrying in {retry_delay}s..."
+                f"({exc}); retrying in {delay}s..."
             )
-            time.sleep(retry_delay)
+            time.sleep(delay)
 
 
 def sha256_file(path: str) -> str:
@@ -552,7 +659,7 @@ def sha256_file(path: str) -> str:
 
 def download_file(
     url: str, dest: str, max_retries: int = 5, retry_delay: int = 5,
-    insecure: bool = False,
+    insecure: bool = False, timeout: float = 60.0,
 ) -> None:
     """Download *url* to *dest* with progress output, redirects, and retries.
 
@@ -574,25 +681,25 @@ def download_file(
             url, headers={"User-Agent": f"{PROGRAM_NAME}/{PROGRAM_VERSION}"},
         )
         with atomic_write(dest, "wb") as fh:
-            with opener.open(req) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 total = declared_length(resp)
                 downloaded = 0
                 while True:
-                    chunk = resp.read(65536)
+                    chunk = resp.read(1 << 20)
                     if not chunk:
                         break
                     fh.write(chunk)
                     downloaded += len(chunk)
-                    draw_bytes_bar(downloaded, total, noun="downloaded")
+                    draw_bytes_bar(downloaded, total, noun=_("downloaded"))
                 # Inside atomic_write, so a short answer takes the
                 # temporary with it instead of publishing part of an
                 # archive as the whole of one.
                 require_complete_body(downloaded, total)
         clear_bar()
-        log_info(f"Finished downloading ({fmt_size(downloaded)}).")
+        log_info(_("Finished downloading ({size}).", size = fmt_size(downloaded)))
 
     try:
-        retry_http(_attempt, what=f"Downloading {url}",
+        retry_http(_attempt, what=_("Downloading {url}", url=url),
                    max_retries=max_retries, retry_delay=retry_delay)
     except KeyboardInterrupt:
         clear_bar()

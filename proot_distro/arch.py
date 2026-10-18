@@ -31,18 +31,22 @@ import os
 import shutil
 import struct
 import sys
+from functools import lru_cache
 
 from proot_distro.message import crit_error
 from proot_distro.constants import TERMUX_PREFIX
 from proot_distro.guestfile import read_guest_bytes
 from proot_distro.paths import container_rootfs
+from proot_distro.i18n import _
 
 
+@lru_cache(maxsize=1)
 def get_device_cpu_arch() -> str:
     """Return the host CPU arch in proot-distro's naming scheme.
 
     armv7l / armv8l are collapsed to "arm"; everything else is the
-    raw `uname -m` value.
+    raw `uname -m` value. Cached because it never changes during a
+    process lifetime.
     """
     machine = os.uname().machine
     if machine in ("armv7l", "armv8l"):
@@ -50,6 +54,7 @@ def get_device_cpu_arch() -> str:
     return machine
 
 
+@lru_cache(maxsize=1)
 def supports_32bit() -> bool:
     """Return True if the host CPU supports 32-bit userspace execution."""
     machine = os.uname().machine
@@ -243,8 +248,8 @@ def get_proot_bin() -> str:
     override = os.environ.get("PD_PROOT_BIN")
     if override:
         if not os.path.isfile(override) or not os.access(override, os.X_OK):
-            crit_error(f"PD_PROOT_BIN '{override}' is not found or not "
-                       f"executable.")
+            crit_error(_("PD_PROOT_BIN '{override}' is not found or not "
+                         "executable.", override=override))
             sys.exit(1)
         return os.path.abspath(override)
     found = shutil.which("proot")
@@ -277,7 +282,7 @@ def get_emulator_args(
     if emulator_override:
         emu_path = emulator_override
         if not os.path.isfile(emu_path) or not os.access(emu_path, os.X_OK):
-            crit_error(f"emulator '{emu_path}' is not found or not executable.")
+            crit_error(_("emulator '{emu_path}' is not found or not executable.", emu_path = emu_path))
             sys.exit(1)
     else:
         if dist_arch == device_arch:

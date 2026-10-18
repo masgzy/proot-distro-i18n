@@ -39,6 +39,7 @@ from proot_distro.message import C, msg, quote_path, terminal_width
 from proot_distro.paths import installed_container_names
 from proot_distro.progress import fmt_size
 from proot_distro.helpers.docker import iter_cached_images
+from proot_distro.i18n import _
 
 # Fixed columns of the `--image` table.
 _IMAGE_HEADERS = ("IMAGE", "ARCH", "ID", "SIZE", "CREATED")
@@ -85,15 +86,15 @@ def _list_containers(quiet: bool) -> None:
 
     msg()
     if not entries:
-        msg(f"{C['YELLOW']}No containers are installed.{C['RST']}")
+        msg(_("{_arg0}No containers are installed.{_arg1}", _arg0 = C['YELLOW'], _arg1 = C['RST']))
         msg()
         msg(f"{C['CYAN']}Install one with: "
             f"{C['GREEN']}{PROGRAM_NAME} install ubuntu:24.04{C['RST']}")
     else:
-        msg(f"{C['CYAN']}Installed containers:{C['RST']}")
+        msg(_("{_arg0}Installed containers:{_arg1}", _arg0 = C['CYAN'], _arg1 = C['RST']))
         msg()
         for name in entries:
-            msg(f"  {C['CYAN']}* {C['GREEN']}{name}{C['RST']}")
+            msg(_("  {_arg0}* {_arg1}{name}{_arg3}", _arg0 = C['CYAN'], _arg1 = C['GREEN'], name = name, _arg3 = C['RST']))
         msg()
         msg(f"{C['CYAN']}Log in with: "
             f"{C['GREEN']}{PROGRAM_NAME} login <name>{C['RST']}")

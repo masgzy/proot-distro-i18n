@@ -57,11 +57,15 @@
 # not be able to end it in an allocation the size of the response.
 
 import base64
+import http.client
 import json
 import os
 import re
+import socket
+import ssl
 import urllib.error
 import urllib.parse
+import urllib.request
 
 from proot_distro.constants import PROGRAM_NAME, PROGRAM_VERSION
 from proot_distro.message import quote_path
@@ -76,11 +80,26 @@ from proot_distro.helpers.download import (
     new_request,
     require_complete_body,
     retry_http,
+    _tune_socket,
+    TunedHTTPSConnection,
+    TunedHTTPConnection,
+    TunedHTTPSHandler,
+    TunedHTTPHandler,
 )
 
 
-REGISTRY_URL = "https://registry-1.docker.io"
+# 旧版硬编码的单一镜像源；现已通过 mirrors.resolve_registry_url() 动态读取。
+# 模块级 REGISTRY_URL 常量已移除（v6）——它会固化导入时的值，导致
+# `mirror use` 后本进程内不生效。所有调用方应使用 registry_base_url("")
+# 或 _resolve_registry_url() 动态获取。
+from proot_distro.mirrors import resolve_registry_url as _resolve_registry_url
+
 AUTH_URL = "https://auth.docker.io/token"
+
+# 官方 Docker Hub 的 registry 端点。配置了镜像源时，实际端点由
+# mirrors.resolve_registry_url() 动态返回（见 registry_base_url），
+# 本常量仅用于官方 Hub 的 token 换取流程。
+REGISTRY_URL = "https://registry-1.docker.io"
 
 # How large a metadata response may be before it is refused. Manifests,
 # manifest indexes, image configs, token grants and search pages are all
@@ -91,6 +110,30 @@ AUTH_URL = "https://auth.docker.io/token"
 # Layer blobs are not metadata: they stream to disk and are bounded by
 # their own digest, not by this.
 MAX_METADATA_BYTES = 16 * 1024 * 1024
+
+
+# ---------------------------------------------------------------------------
+# TCP socket 调优
+# ---------------------------------------------------------------------------
+#
+# Python 的 urllib.request 默认使用操作系统的 TCP 接收缓冲区大小，
+# 通常只有 8-64 KiB。在高延迟连接（如中国到海外镜像源，RTT 150-300ms）
+# 上，这严重限制吞吐量：
+#
+#   最大吞吐量 ≈ SO_RCVBUF / RTT
+#   8 KiB / 200ms  =  40 KB/s
+#   64 KiB / 200ms = 320 KB/s
+#   2 MiB / 200ms  = 10 MB/s  ← 我们的目标
+#
+# 将 SO_RCVBUF 设为 2 MiB 后，即使在 300ms RTT 的连接上也能达到
+# 7 MB/s 的单连接吞吐量，多线程并发后轻松超过 10 MB/s。
+#
+# 注意：操作系统可能将 SO_RCVBUF 限制在 /proc/sys/net/core/rmem_max
+# （Linux）或动态窗口上限以内。setsockopt 会静默截断到允许的最大值，
+# 不会报错。
+#
+# _tune_socket 和调优连接类定义在 helpers/download.py 中，
+# 供 transport.py 和 download.py 共用，避免循环导入。
 
 
 def _ua() -> dict:
@@ -160,12 +203,16 @@ class AuthStrippingRedirectHandler(RedirectPolicyHandler):
 
 
 def _build_opener(insecure: bool):
-    """Build an opener that strips Auth across hosts.
+    """An opener with cross-origin auth stripping and tuned TCP sockets.
 
     The *insecure* variant skips certificate verification, so HTTPS
     endpoints presenting an untrusted certificate can be reached under
     ``--allow-insecure``, and lets a redirect step down from HTTPS to
     plain HTTP, which the verifying one refuses (download.check_redirect).
+
+    Socket tuning (SO_RCVBUF before connect, TCP_NODELAY) is inherited
+    from download.http_opener, whose handler list installs the Tuned*
+    connection classes -- the fork's throughput optimisation.
     """
     return http_opener(
         insecure=insecure,
@@ -174,17 +221,15 @@ def _build_opener(insecure: bool):
 
 
 _verified_opener = _build_opener(False)
-_insecure_opener = None
+# Eagerly build the insecure opener too — avoids a lazy-init race when
+# multiple threads call opener(insecure=True) concurrently. The cost
+# is one extra HTTPSHandler at import, which is negligible.
+_insecure_opener = _build_opener(True)
 
 
 def opener(insecure: bool = False):
     """Return a shared opener; the insecure variant skips TLS cert checks."""
-    global _insecure_opener
-    if not insecure:
-        return _verified_opener
-    if _insecure_opener is None:
-        _insecure_opener = _build_opener(True)
-    return _insecure_opener
+    return _insecure_opener if insecure else _verified_opener
 
 
 def auth_opener():
@@ -308,9 +353,13 @@ def registry_base_url(registry: str, insecure: bool = False) -> str:
     is addressed over plain HTTP — the opt-in behaviour behind the
     install command's ``--allow-insecure``. Docker Hub (empty registry)
     is always served over HTTPS and ignores *insecure*.
+
+    Empty *registry* now resolves to the user-configured mirror (managed
+    by ``proot-distro mirror``); see mirrors.resolve_registry_url.
     """
     if not registry:
-        return REGISTRY_URL
+        # 动态查询，使 `mirror use` 后无需重启 Python 进程即生效
+        return _resolve_registry_url()
     scheme = "http" if insecure else "https"
     return f"{scheme}://{registry}"
 
@@ -358,9 +407,16 @@ def auth_denied_msg(image_ref: str, code: int) -> str:
             f"Check that PD_DOCKER_AUTH=username:password is correct "
             f"and the account has pull access to the image."
         )
+    # Public image got 401/403 — most likely the mirror is misbehaving
+    # or the image name is wrong. Don't tell the user it's "private"
+    # because that's misleading for official images like 'ubuntu'.
     return (
-        f"Unauthorized: '{image_ref}' does not exist or is a private image. "
-        f"Set PD_DOCKER_AUTH=username:password to authenticate."
+        f"Access denied to '{image_ref}' (HTTP {code}). "
+        f"This is a public image — the mirror may not have it cached, "
+        f"or the image name may be wrong.\n"
+        f"Try: 1) {PROGRAM_NAME} mirror test --use-best  (switch to a working mirror)\n"
+        f"      2) Use full reference like 'library/ubuntu:latest' or 'ubuntu:24.04'\n"
+        f"      3) For private images, set PD_DOCKER_AUTH=username:password"
     )
 
 
@@ -513,23 +569,100 @@ def get_auth_token(
     basic_auth = env_basic_auth()
 
     if not registry:
-        url = (
-            f"{AUTH_URL}?service=registry.docker.io"
-            f"&scope=repository:{repo}:{actions}"
-        )
-        req = new_request(url, headers=_ua())
-        if basic_auth:
-            req.add_header("Authorization", basic_auth)
-        what = f"Authenticating {repo}"
-        # Through the auth-stripping opener, never urlopen(): the default
-        # redirect handler carries the Basic header to whatever host a
-        # redirect names, and this is the one request that has the user's
-        # password in it. Docker Hub is always verified HTTPS, so it is
-        # the verifying opener whatever `insecure` says.
-        data = decode_json_object(
-            _request_body(auth_opener().open, req, what), what,
-        )
-        return _grant_token(data, what), REGISTRY_URL
+        # fork（镜像源支持）：Docker Hub 有两种情况：
+        #
+        # 1. base 是官方 Docker Hub（registry-1.docker.io）：
+        #    走 auth.docker.io 换取 Bearer token 的标准流程。
+        # 2. base 是镜像源（daocloud、1panel 等，经 `mirror use` 配置）：
+        #    镜像源是透明代理，可能 (a) 接受匿名请求、(b) 要求自己的
+        #    Bearer token（WWW-Authenticate 质询）、或 (c) 接受 Docker
+        #    Hub 的 token。先探测 /v2/，让镜像源告诉我们它要什么——
+        #    避免把 registry.docker.io 的 token 交给校验 service 字段
+        #    的镜像源时出现的 "Unauthorized" 错误。
+        base = _resolve_registry_url()
+        is_official_hub = base.rstrip("/").endswith("registry-1.docker.io")
+
+        if is_official_hub:
+            # 标准 Docker Hub 认证流程（官方实现）。
+            url = (
+                f"{AUTH_URL}?service=registry.docker.io"
+                f"&scope=repository:{repo}:{actions}"
+            )
+            req = new_request(url, headers=_ua())
+            if basic_auth:
+                req.add_header("Authorization", basic_auth)
+            what = f"Authenticating {repo}"
+            # Through the auth-stripping opener, never urlopen(): the default
+            # redirect handler carries the Basic header to whatever host a
+            # redirect names, and this is the one request that has the user's
+            # password in it. Docker Hub is always verified HTTPS, so it is
+            # the verifying opener whatever `insecure` says.
+            data = decode_json_object(
+                _request_body(auth_opener().open, req, what), what,
+            )
+            return _grant_token(data, what), REGISTRY_URL
+
+        # 镜像源：探测 /v2/ 发现认证要求。
+        op = opener(insecure)
+        scheme = "https"
+        while True:
+            probe_base = f"{scheme}://{urllib.parse.urlparse(base).netloc}"
+            probe_req = new_request(f"{probe_base}/v2/", headers=_ua())
+            try:
+                _request_body(op.open, probe_req, f"Probing {probe_base}/v2/")
+                # 镜像源接受匿名请求 —— 无需 token。
+                return "", probe_base
+            except urllib.error.HTTPError as exc:
+                if exc.code != 401:
+                    raise
+                www_auth = exc.headers.get("WWW-Authenticate", "")
+                if not www_auth.lower().startswith("bearer "):
+                    # 非 Bearer 质询（如 Basic）—— 返回空 token；
+                    # 调用方重试时会得到更明确的错误。
+                    return "", probe_base
+                # Bearer 质询：到镜像源自己的 realm（而非
+                # auth.docker.io）换取 token。
+                params = _parse_bearer_challenge(
+                    www_auth.split(" ", 1)[1]
+                )
+                realm = params.get("realm", "")
+                if not realm:
+                    return "", probe_base
+                _require_usable_realm(realm, probe_base, insecure)
+                service = params.get("service", "")
+                qs_parts = []
+                if service:
+                    qs_parts.append(
+                        f"service={urllib.parse.quote(service, safe='')}"
+                    )
+                qs_parts.append(f"scope=repository:{repo}:{actions}")
+                sep = "&" if "?" in realm else "?"
+                token_req = new_request(
+                    f"{realm}{sep}{'&'.join(qs_parts)}", headers=_ua()
+                )
+                if basic_auth:
+                    token_req.add_header("Authorization", basic_auth)
+                what = "Requesting auth token"
+                data = decode_json_object(
+                    _request_body(op.open, token_req, what), what,
+                )
+                return _grant_token(data, what), probe_base
+            except urllib.error.URLError as exc:
+                if not insecure and is_cert_verification_error(exc):
+                    raise RuntimeError(
+                        certificate_error_msg(probe_base)
+                    ) from exc
+                if scheme == "https" and (
+                    is_plaintext_http_tls_error(exc)
+                    or _http_registry_reachable(urllib.parse.urlparse(base).netloc)
+                ):
+                    if insecure:
+                        scheme = "http"
+                        continue
+                    raise RuntimeError(
+                        insecure_registry_msg(probe_base)
+                    ) from exc
+                raise
 
     # Custom registry: probe /v2/ to resolve the scheme and discover the
     # Bearer realm. Registries serving public images still require this dance —

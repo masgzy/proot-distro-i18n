@@ -65,6 +65,7 @@ from proot_distro.session import (
     session_holders,
     session_is_live,
 )
+from proot_distro.i18n import _
 
 # Signals that mean something other than "terminate": job control, and
 # the two proot reserves for its talloc dumps. A request for one of
@@ -106,7 +107,7 @@ def command_kill(args) -> None:
 
     tracked = _tracked_sessions(selected)
     if not tracked:
-        log_info("No live session processes to signal.")
+        log_info(_("No live session processes to signal."))
         return
 
     delivered = _teardown(tracked, sig)
@@ -352,7 +353,7 @@ def _signal_pass(roots, sig):
         except ProcessLookupError:
             pass  # exited between enumeration and the signal
         except PermissionError:
-            warn(f"no permission to signal PID {pid}.")
+            warn(_("no permission to signal PID {pid}.", pid = pid))
     return delivered
 
 

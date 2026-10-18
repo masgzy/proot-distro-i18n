@@ -66,6 +66,7 @@ from proot_distro.helpers.docker import (
 )
 from proot_distro.names import is_valid_name, require_valid_name
 from proot_distro.progress import fmt_size
+from proot_distro.i18n import _
 
 
 # ---------------------------------------------------------------------------
@@ -104,16 +105,16 @@ def command_build(args):
     install_as = getattr(args, "install_as", None)
 
     if dockerfile_path is not None and not dockerfile_path:
-        crit_error("Dockerfile path cannot be empty.")
+        crit_error(_("Dockerfile path cannot be empty."))
         sys.exit(1)
 
     for out_file in outputs:
         if not out_file:
-            crit_error("output file path cannot be empty.")
+            crit_error(_("output file path cannot be empty."))
             sys.exit(1)
 
     if install_as is not None and not install_as:
-        crit_error("--install-as value cannot be empty.")
+        crit_error(_("--install-as value cannot be empty."))
         sys.exit(1)
 
     install_as = install_as or ""
@@ -131,18 +132,18 @@ def command_build(args):
         dockerfile = os.path.abspath(os.path.expanduser(dockerfile_path))
 
     if not os.path.isdir(build_dir):
-        crit_error(f"build context '{build_dir}' is not a directory.")
+        crit_error(_("build context '{build_dir}' is not a directory.", build_dir = build_dir))
         sys.exit(1)
 
     if dockerfile != "-" and not os.path.isfile(dockerfile):
-        crit_error(f"required file '{dockerfile}' does not exist.")
+        crit_error(_("required file '{dockerfile}' does not exist.", dockerfile = dockerfile))
         sys.exit(1)
 
     # ----- read + parse Dockerfile -----
     try:
         raw = _read_dockerfile(dockerfile)
     except OSError as exc:
-        crit_error(f"cannot read Dockerfile: {exc}")
+        crit_error(_("cannot read Dockerfile: {exc}", exc = exc))
         sys.exit(1)
     if raw is None:
         crit_error(
@@ -155,11 +156,11 @@ def command_build(args):
     try:
         _directives, instructions = parse_dockerfile(text)
     except DockerfileSyntaxError as exc:
-        crit_error(f"syntax error in Dockerfile: {exc}")
+        crit_error(_("syntax error in Dockerfile: {exc}", exc = exc))
         sys.exit(1)
 
     if not instructions:
-        crit_error("no instructions in Dockerfile.")
+        crit_error(_("no instructions in Dockerfile."))
         sys.exit(1)
 
     # ----- proot gate -----
@@ -175,7 +176,7 @@ def command_build(args):
     if override_arch:
         target_arch = normalize_arch(override_arch)
         if target_arch is None:
-            crit_error(f"unknown architecture '{override_arch}'.")
+            crit_error(_("unknown architecture '{override_arch}'.", override_arch = override_arch))
             sys.exit(1)
     else:
         target_arch = get_device_cpu_arch()
@@ -269,14 +270,14 @@ def command_build(args):
                 # A BuildError interpolates names raw, and the ones it
                 # reports on come from the image or from an ADD'd archive
                 # (see copy_step._materialise_files).
-                log_error(f"Build failed: {quote_error(exc)}")
+                log_error(_("Build failed: {exc}", exc = quote_error(exc)))
                 sys.exit(1)
             except OSError as exc:
                 # The engine's own walks report per-entry failures and
                 # carry on; one that reaches here is the walk losing its
                 # footing — a directory moved out from under it while a
                 # step's leftovers were still running (dirfd.Levels).
-                log_error(f"Build failed: {quote_error(exc)}")
+                log_error(_("Build failed: {exc}", exc = quote_error(exc)))
                 sys.exit(1)
 
             # ----- assemble manifest + image_config -----
@@ -293,7 +294,7 @@ def command_build(args):
                 try:
                     store_in_cache(t, target_arch, manifest, image_config)
                 except OSError as exc:
-                    log_error(f"Cannot write manifest cache for '{t}': {exc}")
+                    log_error(_("Cannot write manifest cache for '{t}': {exc}", t = t, exc = exc))
                     sys.exit(1)
 
             # OCI tarball outputs.
@@ -301,16 +302,16 @@ def command_build(args):
                 out_abs = os.path.abspath(os.path.expanduser(out_file))
                 try:
                     if not quiet:
-                        log_info(f"Writing OCI archive to '{out_abs}'...")
+                        log_info(_("Writing OCI archive to '{out_abs}'...", out_abs = out_abs))
                     write_oci_archive(out_abs, manifest, image_config, primary_tag)
                 except (OSError, RuntimeError) as exc:
-                    log_error(f"Cannot write '{out_file}': {exc}")
+                    log_error(_("Cannot write '{out_file}': {exc}", out_file = out_file, exc = exc))
                     sys.exit(1)
 
             # Build summary.
             if not quiet:
                 total_size = sum(l["size"] for l in final_stage.layers)
-                log_info("Build complete.")
+                log_info(_("Build complete."))
                 msg()
                 msg(f"{C['CYAN']}Tag(s): "
                     f"{C['GREEN']}{', '.join(tags)}{C['RST']}")
@@ -333,7 +334,7 @@ def command_build(args):
                     f"{C['GREEN']}{PROGRAM_NAME} install {primary_tag}{C['RST']}")
                 msg()
         except KeyboardInterrupt:
-            log_error("Aborted by user.")
+            log_error(_("Aborted by user."))
             sys.exit(1)
         finally:
             # Stage rootfs trees are assembled from images and mutated by
@@ -464,7 +465,7 @@ def _derive_tag_from_path(build_dir, dockerfile):
 def _install_as_container(install_name, image_ref, target_arch, quiet):
     """Run the install command for `image_ref` aliased as `install_name`."""
     if not quiet:
-        log_info(f"Installing built image as '{install_name}'...")
+        log_info(_("Installing built image as '{install_name}'...", install_name = install_name))
 
     command_install(
         SimpleNamespace(

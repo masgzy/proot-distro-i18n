@@ -45,6 +45,7 @@ from proot_distro.names import require_valid_name
 from proot_distro.paths import (
     container_is_installed, container_rootfs, open_container_dir,
 )
+from proot_distro.i18n import _
 
 
 def command_rename(args) -> None:
@@ -53,7 +54,7 @@ def command_rename(args) -> None:
     new = args.new_name
 
     if orig == new:
-        crit_error("original and new names must differ.")
+        crit_error(_("original and new names must differ."))
         sys.exit(1)
 
     require_valid_name(orig, kind="original container name")
@@ -64,7 +65,7 @@ def command_rename(args) -> None:
     # direction -- reporting the source installed when it is a link to a
     # host directory, or the destination free when it is one.
     if not container_is_installed(orig):
-        crit_error(f"container '{orig}' is not installed.")
+        crit_error(_("container '{orig}' is not installed.", orig = orig))
         sys.exit(1)
 
     try:
@@ -72,7 +73,7 @@ def command_rename(args) -> None:
     except FileNotFoundError:
         pass                        # the name is free, which is the point
     else:
-        crit_error(f"container '{new}' already exists.")
+        crit_error(_("container '{new}' already exists.", new = new))
         sys.exit(1)
 
     # Acquire locks in sorted order to ensure consistent ordering.
@@ -83,11 +84,11 @@ def command_rename(args) -> None:
 
 
 def _do_rename(orig: str, new: str) -> None:
-    log_info(f"Renaming '{orig}' to '{new}'...")
+    log_info(_("Renaming '{orig}' to '{new}'...", orig = orig, new = new))
     try:
         containers_fd = statedir.open_state_dir(CONTAINERS_DIR, create=True)
     except OSError as exc:
-        log_error(f"Failed to rename container: {exc}")
+        log_error(_("Failed to rename container: {exc}", exc = exc))
         sys.exit(1)
     try:
         try:
@@ -112,4 +113,4 @@ def _do_rename(orig: str, new: str) -> None:
                                 container_rootfs(orig))
         finally:
             os.close(rootfs_fd)
-    log_info("Finished renaming the container.")
+    log_info(_("Finished renaming the container."))

@@ -45,8 +45,9 @@ from proot_distro.constants import (
 from proot_distro import dirfd
 from proot_distro.message import crit_error, warn
 from proot_distro.arch import ARCH_UNAME_M
-from proot_distro.shm import make_guest_tmp, make_shm_dir
 from proot_distro.sysdata import fake_sysdata_bindings
+from proot_distro.shm import make_guest_tmp, make_shm_dir
+from proot_distro.i18n import _
 from proot_distro.commands.login.bindings import (
     storage_bindings, system_bindings,
 )
@@ -288,19 +289,19 @@ def _add_custom_binds(args, custom_binds):
 
     for bnd in custom_binds:
         if not bnd:
-            crit_error("bind specification cannot be empty.")
+            crit_error(_("bind specification cannot be empty."))
             sys.exit(1)
         if ":" in bnd:
             src, dst = bnd.split(":", 1)
         else:
             src, dst = bnd, None
         if not src:
-            crit_error(f"bind source path cannot be empty in '--bind={bnd}'.")
+            crit_error(_("bind source path cannot be empty in '--bind={bnd}'.", bnd = bnd))
             sys.exit(1)
         src = os.path.abspath(src)
         if dst is not None and not os.path.isabs(dst):
             crit_error(
-                f"binding destination must be an absolute path, got '{dst}'."
+                _("binding destination must be an absolute path, got '{dst}'.", dst = dst)
             )
             sys.exit(1)
         effective_dst = os.path.normpath(dst if dst is not None else src)

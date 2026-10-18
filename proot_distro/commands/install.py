@@ -61,6 +61,7 @@ from proot_distro.helpers.rootfs import (
 )
 from proot_distro.helpers.download import download_file
 from proot_distro.commands.install_local import install_from_local_file
+from proot_distro.i18n import _
 
 
 # Archive extensions stripped when deriving a container name from a filename.
@@ -141,7 +142,7 @@ def command_install(args) -> None:
     custom_container_name = getattr(args, "custom_container_name", None)
 
     if custom_container_name is not None and not custom_container_name:
-        crit_error("container name can't be empty.")
+        crit_error(_("container name can't be empty."))
         sys.exit(1)
 
     if custom_container_name:
@@ -270,13 +271,13 @@ def _run_install(
         log_info(f"Installing from '{os.path.basename(local_path)}' "
                  f"as '{install_name}'...")
     elif url is not None:
-        log_info(f"Installing from URL '{url}' as '{install_name}'...")
+        log_info(_("Installing from URL '{url}' as '{install_name}'...", url = url, install_name = install_name))
     else:
         last_component = image_ref.split("/")[-1]
         display_ref = (
             image_ref if ":" in last_component else f"{image_ref}:latest"
         )
-        log_info(f"Installing '{display_ref}' as '{install_name}'...")
+        log_info(_("Installing '{display_ref}' as '{install_name}'...", display_ref = display_ref, install_name = install_name))
 
     # Made level by level off the descriptor of the level above, for the
     # same reason it is checked that way -- and *kept*: the extraction
@@ -304,15 +305,15 @@ def _run_install(
     tmp_archive = None
     try:
         if local_path is not None:
-            log_info("Extracting rootfs from archive...")
+            log_info(_("Extracting rootfs from archive..."))
             metadata = install_from_local_file(
                 local_path, rootfs_fd, dist_arch,
             )
         elif url is not None:
             tmp_archive = _cache_temp_file(f"dl_install_{install_name}")
-            log_info("Downloading archive...")
+            log_info(_("Downloading archive..."))
             download_file(url, tmp_archive, insecure=allow_insecure)
-            log_info("Extracting rootfs from archive...")
+            log_info(_("Extracting rootfs from archive..."))
             metadata = install_from_local_file(
                 tmp_archive, rootfs_fd, dist_arch,
             )
@@ -339,7 +340,7 @@ def _run_install(
                 ) as fh:
                     json.dump(manifest_data, fh, indent=2)
             except OSError as exc:
-                log_error(f"Warning: could not write manifest.json: {exc}")
+                log_error(_("Warning: could not write manifest.json: {exc}", exc = exc))
 
         # The fixups are the last thing the install writes into the
         # rootfs, and every one of them writes: a name resolved a second
@@ -356,10 +357,10 @@ def _run_install(
         etc_fd = open_etc(rootfs_fd)
         if etc_fd is not None:
             try:
-                log_info("Updating '/etc/resolv.conf'...")
+                log_info(_("Updating '/etc/resolv.conf'..."))
                 write_resolv_conf_at(etc_fd)
 
-                log_info("Updating '/etc/hosts'...")
+                log_info(_("Updating '/etc/hosts'..."))
                 write_hosts_at(etc_fd)
 
                 # os.path.isfile() answered for the *target* of a link an
@@ -370,7 +371,7 @@ def _run_install(
                 # whether register_android_ids_at has a passwd to append
                 # to at all.
                 if _is_regular_at(etc_fd, "passwd"):
-                    log_info("Registering Android-specific UIDs and GIDs...")
+                    log_info(_("Registering Android-specific UIDs and GIDs..."))
                     register_android_ids_at(etc_fd)
             finally:
                 os.close(etc_fd)
@@ -379,12 +380,12 @@ def _run_install(
 
     except KeyboardInterrupt:
         clear_bar()
-        log_error("Aborted by user.")
+        log_error(_("Aborted by user."))
         _cleanup()
         sys.exit(1)
     except (EOFError, OSError, tarfile.TarError, RuntimeError) as exc:
         clear_bar()
-        log_error(f"Failed to install: {exc}")
+        log_error(_("Failed to install: {exc}", exc = exc))
         log_error(
             "See 'proot-distro install --help' on how to install "
             "distribution image."
@@ -392,6 +393,7 @@ def _run_install(
         _cleanup()
         sys.exit(1)
     except Exception:
+        clear_bar()
         _cleanup()
         raise
     finally:
@@ -403,7 +405,7 @@ def _run_install(
             except OSError:
                 pass
 
-    log_info("Finished installation.")
+    log_info(_("Finished installation."))
     msg()
     entrypoint = (
         (metadata.get("image_config") or {}).get("config", {}).get("Entrypoint")

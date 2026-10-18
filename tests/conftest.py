@@ -26,6 +26,14 @@ os.makedirs(os.environ["HOME"], exist_ok=True)
 
 # Deterministic, color-free output so assertions can match plain text.
 os.environ["PD_FORCE_NO_COLORS"] = "1"
+# i18n fork: upstream tests assert English message text; the shipped
+# program defaults to Chinese (PD_LANG unset -> zh_CN). Pin English for
+# the test run so the assertions test logic, not translations.
+os.environ.setdefault("PD_LANG", "en")
+# i18n fork: resolve_registry_url() defaults to a mirror when no config
+# exists; upstream tests exercise the official Docker Hub flow. Pin the
+# official endpoint for the test run.
+os.environ.setdefault("PD_REGISTRY_URL", "https://registry-1.docker.io")
 
 # Force non-Termux detection and anonymous registry auth regardless of the
 # host running the suite.

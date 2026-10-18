@@ -46,6 +46,7 @@ from proot_distro.names import require_valid_name
 from proot_distro.paths import (
     container_is_installed, manifest_image_config, read_container_manifest,
 )
+from proot_distro.i18n import _
 
 
 def _read_image_config(container_name: str) -> dict:
@@ -63,8 +64,9 @@ def _read_image_config(container_name: str) -> dict:
                    f"which is required for command 'run'.")
         sys.exit(1)
     except (OSError, ValueError) as exc:
-        crit_error(f"cannot read manifest.json for '{container_name}': "
-                   f"{quote_error(exc)}")
+        crit_error(_("cannot read manifest.json for '{container_name}': "
+                     "{exc}", container_name = container_name,
+                     exc = quote_error(exc)))
         sys.exit(1)
     return manifest_image_config(data)
 
@@ -85,9 +87,9 @@ def _string_list(img_cfg: dict, key: str, container_name: str) -> list:
     if not isinstance(value, list) or not all(
         isinstance(item, str) for item in value
     ):
-        crit_error(f"the image manifest for '{container_name}' declares a "
-                   f"{key} that is not a list of strings; the image is "
-                   f"malformed.")
+        crit_error(_("the image manifest for '{container_name}' declares a "
+                     "{key} that is not a list of strings; the image is "
+                     "malformed.", container_name = container_name, key = key))
         sys.exit(1)
     return list(value)
 
@@ -102,9 +104,9 @@ def _working_dir(img_cfg: dict, container_name: str) -> str:
     if value is None:
         return "/"
     if not isinstance(value, str):
-        crit_error(f"the image manifest for '{container_name}' declares a "
-                   f"WorkingDir that is not a string; the image is "
-                   f"malformed.")
+        crit_error(_("the image manifest for '{container_name}' declares a "
+                     "WorkingDir that is not a string; the image is "
+                     "malformed.", container_name = container_name))
         sys.exit(1)
     return value or "/"
 
@@ -117,7 +119,7 @@ def command_run(args) -> None:
     require_valid_name(container_name)
 
     if not container_is_installed(container_name):
-        crit_error(f"container '{container_name}' is not installed.")
+        crit_error(_("container '{container_name}' is not installed.", container_name = container_name))
         sys.exit(1)
 
     img_cfg = _read_image_config(container_name)

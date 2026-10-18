@@ -39,6 +39,7 @@ from proot_distro.paths import (
 )
 from proot_distro.shm import shm_dir
 from proot_distro.statedir import remove_state_tree
+from proot_distro.i18n import _
 
 
 def command_reset(args) -> None:
@@ -53,7 +54,7 @@ def command_reset(args) -> None:
     # `containers/<name>` a guest had re-pointed, and reset would then
     # have gone on to clear a rootfs inside whatever it led to.
     if not container_is_installed(container_name):
-        crit_error(f"container '{container_name}' is not installed.")
+        crit_error(_("container '{container_name}' is not installed.", container_name = container_name))
         sys.exit(1)
 
     # Read original image_ref and arch from the stored manifest, through
@@ -70,7 +71,7 @@ def command_reset(args) -> None:
         sys.exit(1)
 
     with ContainerLock(container_name, exclusive=True, command="reset"):
-        log_info(f"Removing rootfs of '{container_name}'...")
+        log_info(_("Removing rootfs of '{container_name}'...", container_name = container_name))
 
         # No shutil.rmtree() fallback behind this. It could only ever fail
         # where _remove_path already had — it does not chmod a sealed

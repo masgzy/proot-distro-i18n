@@ -290,4 +290,3 @@ def register_android_ids_at(etc_fd: int) -> None:
         _append_at(
             etc_fd, "gshadow", f"aid_{gname}:*::root,aid_{username_result}\n"
         )
-

@@ -87,7 +87,8 @@ import sys
 
 from proot_distro import dirfd
 from proot_distro.constants import RUNTIME_DIR
-from proot_distro.message import crit_error
+from proot_distro.message import crit_error, log_error, warn
+from proot_distro.i18n import _
 
 LOCKS_DIR = os.path.join(RUNTIME_DIR, "locks")
 _BUILD_LOCKS_DIR = os.path.join(LOCKS_DIR, "build")
@@ -591,6 +592,7 @@ class _FlockBase:
             self._reentrant = True
             return True
 
+        lock_dir = os.path.dirname(self._lock_path)
         try:
             dir_fd = _locks_dir_fd(self._dir_parts, create=True)
             if dir_fd is None:
@@ -610,6 +612,10 @@ class _FlockBase:
         if raw is None:
             return True  # Cannot open/create lock file; proceed unlocked.
 
+        # Open with "a+" (read+append, no truncate) so that a failed
+        # flock attempt doesn't clobber the PID/command recorded by the
+        # current lock holder. We truncate explicitly only after
+        # successfully acquiring the lock.
         try:
             fd = os.fdopen(raw, "r+")
         except OSError:
@@ -630,8 +636,11 @@ class _FlockBase:
         except OSError as exc:
             fd.close()
             if exc.errno in (errno.EACCES, errno.EAGAIN):
-                return False
-            return True  # Filesystem does not support flock; proceed unlocked.
+                return False  # held by another process — normal contention
+            # flock not supported on this filesystem — proceed unlocked
+            # but warn so the user understands locking is best-effort.
+            warn(f"flock not supported on {self._lock_path}, proceeding without lock")
+            return True
 
         # Record PID + command in the file for diagnostic purposes. The
         # truncation happens *after* the flock, not as part of opening
@@ -692,11 +701,13 @@ class _FlockBase:
             detail = self.blocked_detail()
             if detail:
                 crit_error(
-                    f"cannot lock {self._label} '{self._display}': {detail}"
+                    _("cannot lock {label} '{name}': {detail}",
+                      label = self._label, name = self._display, detail = detail)
                 )
             else:
-                crit_error(f"{self._label} '{self._display}' is busy"
-                           f"{self.holder_hint()}.")
+                crit_error(_("{label} '{name}' is busy{hint}.",
+                             label = self._label, name = self._display,
+                             hint = self.holder_hint()))
             sys.exit(1)
         return self
 

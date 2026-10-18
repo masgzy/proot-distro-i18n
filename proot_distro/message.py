@@ -39,6 +39,8 @@
 import os
 import sys
 
+from proot_distro.i18n import _
+
 try:
     import termios
 except ImportError:
@@ -190,7 +192,7 @@ def msg(*args):
     Suppressed when the TTY is currently being used by another program
     (pinentry, curses) — see tty_safe_for_writes for the rationale.
 
-    The `\\r\\033[K` progress-line eraser is only emitted when stderr is
+    The `\r\033[K` progress-line eraser is only emitted when stderr is
     a TTY: progress bars are drawn exclusively on a TTY, so off a TTY
     there is no partial line to clear and the escape would only inject
     control characters into a redirected log.
@@ -208,7 +210,11 @@ def msg(*args):
 
 
 def log_info(text: str):
-    """Emit a `[*] text` info line. No-op under --quiet."""
+    """Emit a `[*] text` info line. No-op under --quiet.
+
+    *text* must already be passed through ``_()`` by the caller; this
+    function only handles coloring and the quiet bypass.
+    """
     if _quiet:
         return
     msg(f"{C['BLUE']}[{C['GREEN']}*{C['BLUE']}] {C['CYAN']}{text}{C['RST']}")
@@ -221,12 +227,12 @@ def log_error(text: str):
 
 def warn(text: str):
     """Emit a 'Warning: text' line in yellow."""
-    msg(f"{C['BYELLOW']}Warning: {C['YELLOW']}{text}{C['RST']}")
+    msg(f"{C['BYELLOW']}{_('Warning')}: {C['YELLOW']}{text}{C['RST']}")
 
 
 def crit_error(text: str):
     """Emit an 'Error: text' line in red. Caller typically calls sys.exit(1)."""
-    msg(f"{C['BRED']}Error: {C['RED']}{text}{C['RST']}")
+    msg(f"{C['BRED']}{_('Error')}: {C['RED']}{text}{C['RST']}")
 
 
 # Characters that get a readable escape rather than a numeric one.

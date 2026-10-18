@@ -1,8 +1,8 @@
-# Bash completion for proot-distro and pd
+# proot-distro 与 pd 的 Bash 补全
 #
-# Install system-wide:
+# 系统级安装:
 #   cp proot-distro.bash /usr/share/bash-completion/completions/proot-distro
-# Install for current user:
+# 当前用户安装:
 #   mkdir -p ~/.local/share/bash-completion/completions
 #   cp proot-distro.bash ~/.local/share/bash-completion/completions/proot-distro
 
@@ -32,6 +32,7 @@ _proot_distro_get_images() {
 _proot_distro_has_word() {
     local w needle
     for w in "${words[@]}"; do
+
         for needle in "$@"; do
             [[ "${w}" == "${needle}" ]] && return 0
         done
@@ -50,12 +51,17 @@ _proot_distro_is_termux() {
     [[ ${score} -ge 2 ]]
 }
 
+# 返回内置镜像源 ID 列表（供 mirror 子命令补全使用）。
+_proot_distro_get_mirrors() {
+    printf '%s\n' daocloud 1panel-live 1ms xuanyuan xuanyuan-run netease tencent docker-cn docker-hub
+}
+
 _proot_distro() {
     local cur prev words cword
     _init_completion || return
 
     local -r _all_commands="install search remove rename reset login list ps kill backup
-        restore clear-cache copy sync run build push help"
+        restore clear-cache copy sync run build push mirror help"
 
     # Complete the subcommand itself
     if [[ ${cword} -eq 1 ]]; then
@@ -331,8 +337,34 @@ _proot_distro() {
             ;;
 
         # -----------------------------------------------------------------------
+        mirror)
+            case "${prev}" in
+                -t|--timeout)
+                    return ;;
+            esac
+            if [[ "${cur}" == -* ]]; then
+                COMPREPLY=($(compgen -W "-t --timeout --allow-insecure --use-best --no-use -q --quiet -h --help" -- "${cur}"))
+            else
+                # 第一个位置参数: 子动作; 第二个: ID|URL
+                # 简化: 如果当前词是已知动作, 补动作; 否则补镜像 ID
+                local actions="ls list test use set unset clear off show"
+                if [[ " ${actions} " == *" ${cur} "* ]]; then
+                    COMPREPLY=($(compgen -W "${actions}" -- "${cur}"))
+                else
+                    # 看上一个词是不是动作, 是就补 ID
+                    local prev_word="${words[cword-1]}"
+                    if [[ " ${actions} " == *" ${prev_word} "* ]]; then
+                        COMPREPLY=($(compgen -W "$(_proot_distro_get_mirrors)" -- "${cur}"))
+                    else
+                        COMPREPLY=($(compgen -W "${actions}" -- "${cur}"))
+                    fi
+                fi
+            fi
+            ;;
+
+        # -----------------------------------------------------------------------
         help)
-            local topics="install search remove rename reset login list ps kill backup restore clear-cache copy sync run build push"
+            local topics="install search remove rename reset login list ps kill backup restore clear-cache copy sync run build push mirror"
             COMPREPLY=($(compgen -W "${topics}" -- "${cur}"))
             ;;
 

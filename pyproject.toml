@@ -3,9 +3,10 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "proot-distro"
+name = "proot-distro-i18n"
 version = "5.10.0"
-description = "PRoot-Distro is a lightweight rootless Linux container management utility built around proot."
+description = "PRoot-Distro 的中文汉化版（基于官方 v5.10.0），附带镜像源管理与下载提速。"
+
 readme = "README.md"
 requires-python = ">=3.9"
 license = "GPL-3.0-only"
@@ -15,9 +16,9 @@ dependencies = []
 test = ["pytest>=7"]
 
 [project.urls]
-'Homepage' = 'https://github.com/termux/proot-distro'
-'Repository' = 'https://github.com/termux/proot-distro'
-'Issue Tracker' = 'https://github.com/termux/proot-distro/issues'
+'Homepage' = 'https://github.com/masgzy/proot-distro-i18n'
+'Repository' = 'https://github.com/masgzy/proot-distro-i18n'
+'Issue Tracker' = 'https://github.com/masgzy/proot-distro-i18n/issues'
 
 [project.scripts]
 proot-distro = "proot_distro.cli:main"
@@ -27,8 +28,15 @@ pd = "proot_distro.cli:main"
 include = ["proot_distro*"]
 
 [tool.setuptools.package-data]
-"proot_distro" = ["completions/*"]
+"proot_distro" = [
+    "completions/*",
+    "locales/*/LC_MESSAGES/*.mo",
+    "locales/*/LC_MESSAGES/*.po",
+]
 
+# 安装方式：通过 GitHub 仓库分发
+# pip install git+https://github.com/masgzy/proot-distro-i18n.git
+# 或 git clone 后 pip install .
 [tool.setuptools.data-files]
 "share/bash-completion/completions" = ["proot_distro/completions/proot-distro.bash"]
 "share/zsh/site-functions" = ["proot_distro/completions/_proot-distro"]

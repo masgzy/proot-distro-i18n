@@ -62,6 +62,7 @@ from proot_distro.helpers.docker.transport import (
     same_auth_origin,
     _ua,
 )
+from proot_distro.i18n import _
 
 
 # The slowest rate at which a registry is assumed to commit a blob it has
@@ -401,7 +402,7 @@ def push_image(image_ref: str, arch: str, insecure: bool = False) -> dict:
             f"rebuild the image."
         )
 
-    log_info(f"Authenticating with registry{auth_note()}...")
+    log_info(_("Authenticating with registry{_arg0}...", _arg0 = auth_note()))
     try:
         # Resolve the scheme/base for this registry. Under --allow-insecure a
         # bad certificate is tolerated and an HTTP-only registry falls back to

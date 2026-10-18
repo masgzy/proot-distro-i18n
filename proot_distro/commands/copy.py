@@ -58,6 +58,7 @@ from proot_distro.paths import (
 from proot_distro.progress import (
     clear_bar, draw_count_bar, progress_active,
 )
+from proot_distro.i18n import _
 
 
 def command_copy(args) -> None:
@@ -251,7 +252,7 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
     # Reject '.' or '..' as destination component (but allow as source).
     dest_base = os.path.basename(dest_path)
     if dest_base in (".", ".."):
-        crit_error("paths '.' and '..' are not allowed as copy destination.")
+        crit_error(_("paths '.' and '..' are not allowed as copy destination."))
         sys.exit(1)
 
     # A move renames the entry, so a dangling symlink is a perfectly good
@@ -259,7 +260,7 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
     # call the path missing.
     if not (os.path.lexists(src_path) if move_mode
             else os.path.exists(src_path)):
-        crit_error(f"cannot copy '{src}' because the path does not exist.")
+        crit_error(_("cannot copy '{src}' because the path does not exist.", src = src))
         sys.exit(1)
 
     # A device, FIFO or socket named as the source endpoint. Refused here
@@ -269,19 +270,15 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
     try:
         src_mode = os.lstat(src_path).st_mode
     except OSError as exc:
-        crit_error(f"cannot copy '{src}': {exc.strerror}.")
+        crit_error(_("cannot copy '{src}': {exc}.", src=src, exc=exc.strerror))
         sys.exit(1)
     if not (stat.S_ISREG(src_mode) or stat.S_ISDIR(src_mode)
             or stat.S_ISLNK(src_mode)):
-        crit_error(f"cannot copy '{src}': not a regular file or directory.")
+        crit_error(_("cannot copy '{src}': not a regular file or directory.", src = src))
         sys.exit(1)
 
-    # A symlink only reaches here in move mode, where nothing reads the
-    # source: rename(2) moves the link and the EXDEV fallback recreates it
-    # from readlink(2). Testing the target's permissions would reject a
-    # dangling link, and an unreadable one for no reason.
     if not stat.S_ISLNK(src_mode) and not os.access(src_path, os.R_OK):
-        crit_error(f"source path '{quote_path(src_path)}' is not readable.")
+        crit_error(_("source path '{src_path}' is not readable.", src_path = quote_path(src_path)))
         sys.exit(1)
 
     # The lstat, not os.path.isdir(): in move mode src_path's own final
@@ -290,8 +287,8 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
     # for a plain copy, where src_path holds no link by then.
     src_is_dir = stat.S_ISDIR(src_mode)
     if src_is_dir and not recursive and not move_mode:
-        crit_error(f"source path is a directory. Use option '--recursive' "
-                   f"to copy directories.")
+        crit_error(_("source path is a directory. Use option '--recursive' "
+                   "to copy directories."))
         sys.exit(1)
 
     # Anything copied or moved onto an existing directory lands inside it,
@@ -322,12 +319,12 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
     refuse_src_dest_overlap(src, src_path, dest, dest_path,
                             deref_leaf=not move_mode)
 
-    log_info(f"Source: '{quote_path(src_path)}'")
-    log_info(f"Destination: '{quote_path(dest_path)}'")
+    log_info(_("Source: '{src_path}'", src_path = quote_path(src_path)))
+    log_info(_("Destination: '{dest_path}'", dest_path = quote_path(dest_path)))
 
     dest_dir = os.path.dirname(dest_path)
     if not os.path.isdir(dest_dir):
-        log_info(f"Creating directory '{quote_path(dest_dir)}'...")
+        log_info(_("Creating directory '{dest_dir}'...", dest_dir = quote_path(dest_dir)))
 
     # Pin both endpoints, then address the filesystem only through the
     # pinned fds: neither the endpoints nor anything the walk creates
@@ -343,24 +340,27 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
                                                    create=True))
 
             if move_mode:
-                log_info("Moving files...")
+                log_info(_("Moving files..."))
                 if verbose:
-                    log_info(f"Moving: '{quote_path(src_path)}' -> "
-                             f"'{quote_path(dest_path)}'")
+                    log_info(_("Moving: '{src}' -> '{dst}'",
+                               src = quote_path(src_path), dst = quote_path(dest_path)))
                 failures = _move_pinned(src_pin, dest_pin, verbose)
             else:
-                log_info("Copying files, this may take a while...")
+                log_info(_("Copying files, this may take a while..."))
                 if src_is_dir:
                     # merge=True: a destination tree that already exists is
                     # written into rather than refused, which is what cp -a
                     # does and what running the same copy twice needs.
-                    failures, _ = _copy_tree_pinned(src_pin, dest_pin,
-                                                    verbose, dest_path,
-                                                    merge=True)
+                    # ([0] not tuple-unpacking into `_`: that would make `_`
+                    # a local of this whole function and break the i18n
+                    # `_()` lookups above it.)
+                    failures = _copy_tree_pinned(src_pin, dest_pin,
+                                                 verbose, dest_path,
+                                                 merge=True)[0]
                 else:
                     if verbose:
-                        log_info(f"Copying: '{quote_path(src_path)}' -> "
-                                 f"'{quote_path(dest_path)}'")
+                        log_info(_("Copying: '{src}' -> '{dst}'",
+                                   src = quote_path(src_path), dst = quote_path(dest_path)))
                     # replace=True: the destination is a name the user
                     # chose and may already exist, so it is written as a
                     # fresh inode and renamed over (see dirfd.copy_file_at).
@@ -369,21 +369,21 @@ def _do_copy(src, dest, verbose, move_mode, recursive):
                                        replace=True)
     except KeyboardInterrupt:
         clear_bar()
-        log_error("Aborted by user.")
+        log_error(_("Aborted by user."))
         sys.exit(1)
     except OSError as exc:
         # The strings carry the name the call failed on, straight from the
         # tree being copied.
         clear_bar()
-        log_error(f"Error: {quote_path(str(exc))}")
+        log_error(_("Error: {exc}", exc = quote_path(str(exc))))
         sys.exit(1)
 
     if failures:
         # Each was reported where it happened and stepped over, so that one
         # unreadable entry did not cost the whole tree. The status still has
         # to say the copy is incomplete, which is what `cp -r` does too.
-        plural = "entry" if failures == 1 else "entries"
-        log_error(f"Error: {failures} {plural} could not be copied.")
+        plural = _("entry") if failures == 1 else _("entries")
+        log_error(_("Error: {count} {plural} could not be copied.", count = failures, plural = plural))
         sys.exit(1)
 
-    log_info("Finished copying files.")
+    log_info(_("Finished copying files."))

@@ -41,6 +41,7 @@ import time
 from proot_distro.constants import PROGRAM_NAME
 from proot_distro.message import C, msg, quote_path, terminal_width
 from proot_distro.session import active_sessions
+from proot_distro.i18n import _
 
 # Fixed columns (everything except the trailing, space-filling COMMAND).
 _HEADERS = ("PID", "CONTAINER", "TYPE", "USER", "UPTIME", "COMMAND")
@@ -59,7 +60,7 @@ def command_ps(args) -> None:
 
     msg()
     if not sessions:
-        msg(f"{C['YELLOW']}No active sessions.{C['RST']}")
+        msg(_("{_arg0}No active sessions.{_arg1}", _arg0 = C['YELLOW'], _arg1 = C['RST']))
         msg()
         msg(f"{C['CYAN']}Start one with: "
             f"{C['GREEN']}{PROGRAM_NAME} login <name>{C['RST']}")
@@ -92,7 +93,7 @@ def command_ps(args) -> None:
     pad = " " * _GAP
     head = [_HEADERS[i].ljust(widths[i]) for i in range(len(widths))]
     head.append(_HEADERS[-1])
-    msg(f"{C['UBCYAN']}{pad.join(head)}{C['RST']}")
+    msg(_("{_arg0}{_arg1}{_arg2}", _arg0 = C['UBCYAN'], _arg1 = pad.join(head), _arg2 = C['RST']))
 
     for r in rows:
         cmd = r[-1]
@@ -110,7 +111,7 @@ def command_ps(args) -> None:
 
     if any_detached:
         msg()
-        msg(f"{C['YELLOW']}* detached session{C['RST']}")
+        msg(_("{_arg0}* detached session{_arg1}", _arg0 = C['YELLOW'], _arg1 = C['RST']))
     msg()
 
 

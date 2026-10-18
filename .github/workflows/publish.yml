@@ -21,6 +21,9 @@ jobs:
       - name: Install build tools
         run: pip install build
 
+      - name: Compile .mo translation files
+        run: python compile_mo.py
+
       - name: Build sdist and wheel
         run: python -m build
 
@@ -36,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/proot-distro
+      url: https://pypi.org/p/proot-distro-i18n
     permissions:
       id-token: write
 

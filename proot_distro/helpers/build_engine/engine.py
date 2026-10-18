@@ -48,6 +48,7 @@ from proot_distro.helpers.build_engine.errors import BuildError
 from proot_distro.helpers.build_engine.handlers import HANDLERS, do_onbuild
 from proot_distro.helpers.build_engine.parsing import split_arg
 from proot_distro.helpers.build_engine.stage import Stage
+from proot_distro.i18n import _
 
 
 _FROM_RE = re.compile(r"^\s*(\S+)(?:\s+AS\s+(\S+))?\s*$", re.IGNORECASE)
@@ -667,7 +668,7 @@ class BuildEngine:
             parse_reference(image_ref)
         except InvalidReference as exc:
             raise BuildError(f"FROM {image_ref}: {exc}") from exc
-        log_info(f"Pulling base image '{image_ref}' ({self.target_arch_pd})...")
+        log_info(_("Pulling base image '{image_ref}' ({arch})...", image_ref = image_ref, arch = self.target_arch_pd))
         try:
             rootfs_fd = _stage_rootfs_fd(stage)
         except OSError as exc:

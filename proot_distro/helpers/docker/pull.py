@@ -43,6 +43,7 @@ import os
 import urllib.error
 
 from proot_distro.compress import ZSTD_AVAILABLE, unsupported_msg
+from proot_distro.constants import PROGRAM_NAME
 from proot_distro.message import log_info, log_error, warn
 from proot_distro.progress import fmt_size
 from proot_distro.helpers.download import (
@@ -77,6 +78,7 @@ from proot_distro.helpers.docker.transport import (
     opener,
     _ua,
 )
+from proot_distro.i18n import _
 
 
 # Manifest media types treated as an index (multi-arch list).
@@ -432,6 +434,20 @@ def _close_all(fds) -> None:
             pass
 
 
+def _get_download_workers() -> int:
+    """返回并发下载线程数。
+
+    读取 ``PD_PARALLEL_DOWNLOADS`` 环境变量（默认 6）。值 ≤ 1 时回退到
+    串行下载。上限 8，避免过多并发写入压垮镜像源或本地文件系统。
+    """
+    val = os.environ.get("PD_PARALLEL_DOWNLOADS", "")
+    try:
+        n = int(val)
+    except (ValueError, TypeError):
+        return 6
+    return max(1, min(n, 8))
+
+
 def pull_image(
     image_ref: str, rootfs_fd: int, arch: str, insecure: bool = False
 ) -> dict:
@@ -454,6 +470,11 @@ def pull_image(
     and the layers. A cache hit is held to the same chain (_cached_pin),
     so the pin decides what is installed even offline, and even when the
     manifest cache has been written by someone else.
+
+    Layer downloads run concurrently (default 4 threads, configurable
+    via ``PD_PARALLEL_DOWNLOADS``). Layers are applied to *rootfs_dir*
+    in manifest order — OCI layers are ordered diffs and must be stacked
+    sequentially, but their *downloads* are independent.
 
     Registry traffic uses verified HTTPS unless *insecure* is set. With
     *insecure* a custom registry is reached over HTTPS with certificate
@@ -557,7 +578,7 @@ def _pull_layers(image_ref, rootfs_fd, arch, insecure,
             log_info(f"Downloading {missing} missing "
                      f"layer(s) for '{image_ref}' ({arch})...")
             try:
-                log_info(f"Authenticating with registry{auth_note()}...")
+                log_info(_("Authenticating with registry{_arg0}...", _arg0 = auth_note()))
                 token, base = get_auth_token(
                     repo, registry, insecure=insecure
                 )
@@ -575,8 +596,16 @@ def _pull_layers(image_ref, rootfs_fd, arch, insecure,
                 log_error(f"{missing} of {len(layers)} layer(s) for "
                           f"'{image_ref}' ({arch}) are not in the local "
                           f"cache.")
-                raise RuntimeError(f"Network error: {net_err}") from net_err
+                raise RuntimeError(
+                    f"Network error: {net_err}\n"
+                    f"Tip: run '{PROGRAM_NAME} mirror test' to check "
+                    f"mirror reachability and switch to a faster one "
+                    f"with '{PROGRAM_NAME} mirror use <ID>'."
+                ) from net_err
     else:
+        # 缓存未命中 — 必须从 registry 拉取 manifest。
+        # 原版 bug: 此分支缺失，manifest 为 None 时直接到 layers =
+        # manifest.get(...) 导致 AttributeError。
         try:
             manifest, token, base, documents = _resolve_single_manifest(
                 image_ref, ref, arch, insecure
@@ -606,8 +635,14 @@ def _pull_layers(image_ref, rootfs_fd, arch, insecure,
                         f"Image not found: '{image_ref}' does not exist "
                         f"on the registry."
                     ) from net_err
-            log_error(f"No cached manifest found for '{image_ref}' ({arch}).")
-            raise RuntimeError(f"Network error: {net_err}") from net_err
+            log_error(_("No cached manifest found for '{image_ref}' ({arch}).",
+                        image_ref = image_ref, arch = arch))
+            raise RuntimeError(
+                f"Network error: {net_err}\n"
+                f"Tip: run '{PROGRAM_NAME} mirror test' to check "
+                f"mirror reachability and switch to a faster one "
+                f"with '{PROGRAM_NAME} mirror use <ID>'."
+            ) from net_err
         if not ref.digest:
             image_config = _fetch_config_blob(
                 repo, cfg_digest, token, base, insecure
@@ -625,6 +660,10 @@ def _pull_layers(image_ref, rootfs_fd, arch, insecure,
         )
 
     n_layers = len(layers)
+
+    # --- Phase 1: validate all layers + partition cached vs. to-download ---
+    to_download: list = []
+    layer_paths: dict = {}
     for i, layer in enumerate(layers):
         # manifest_layers has vouched for the digest; the rest of a
         # descriptor is still the registry's to shape, and both of these

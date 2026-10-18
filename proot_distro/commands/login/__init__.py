@@ -76,6 +76,7 @@ from proot_distro.commands.login.passwd import (
 )
 from proot_distro.commands.login.proot_cmd import build_proot_args
 from proot_distro.commands.login.quoting import dq
+from proot_distro.i18n import _
 
 
 def command_login(args) -> None:
@@ -145,7 +146,7 @@ def _resolve_login_user(rootfs: str, container_name: str, user_arg: str,
             entry = read_passwd_entry(rootfs, user_spec,
                                       root_fd=rootfs_fd)
             if not entry:
-                crit_error(f"no user '{user_spec}' defined in /etc/passwd.")
+                crit_error(_("no user '{user_spec}' defined in /etc/passwd.", user_spec = user_spec))
                 sys.exit(1)
 
             uid = passwd_field(entry, 2)
@@ -154,7 +155,7 @@ def _resolve_login_user(rootfs: str, container_name: str, user_arg: str,
             shell = passwd_field(entry, 6) or "/bin/sh"
 
             if not uid:
-                crit_error(f"failed to retrieve UID for user '{user_spec}'.")
+                crit_error(_("failed to retrieve UID for user '{user_spec}'.", user_spec = user_spec))
                 sys.exit(1)
 
         if group_spec is None:
@@ -166,7 +167,7 @@ def _resolve_login_user(rootfs: str, container_name: str, user_arg: str,
                                  root_fd=rootfs_fd)
             if not gid:
                 crit_error(
-                    f"no group '{group_spec}' defined in /etc/group."
+                    _("no group '{group_spec}' defined in /etc/group.", group_spec = group_spec)
                 )
                 sys.exit(1)
     else:
@@ -322,7 +323,7 @@ def _command_login_inner(container_name: str, args, lock) -> None:
     try:
         container_fd, rootfs_fd = open_container_pair(container_name)
     except FileNotFoundError:
-        crit_error(f"container '{container_name}' is not installed.")
+        crit_error(_("container '{container_name}' is not installed.", container_name = container_name))
         sys.exit(1)
     try:
         _login_with_rootfs(
@@ -581,8 +582,8 @@ def _login_with_rootfs(container_name: str, args, lock,
         msg(f"{C['CYAN']}Started detached session for container "
             f"'{container_name}':{C['RST']}")
         msg()
-        msg(f"{C['CYAN']}PID:     {C['GREEN']}{pid}{C['RST']}")
-        msg(f"{C['CYAN']}Command: {C['GREEN']}{shlex.join(inner)}{C['RST']}")
+        msg(_("{_arg0}PID:     {_arg1}{pid}{_arg3}", _arg0 = C['CYAN'], _arg1 = C['GREEN'], pid = pid, _arg3 = C['RST']))
+        msg(_("{_arg0}Command: {_arg1}{_arg2}{_arg3}", _arg0 = C['CYAN'], _arg1 = C['GREEN'], _arg2 = shlex.join(inner), _arg3 = C['RST']))
         msg()
         msg(f"{C['CYAN']}List sessions:  "
             f"{C['GREEN']}{PROGRAM_NAME} ps{C['RST']}")

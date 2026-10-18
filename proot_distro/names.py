@@ -32,6 +32,7 @@ import re
 import sys
 
 from proot_distro.message import crit_error
+from proot_distro.i18n import _
 
 
 # Container names: start with an alphanumeric, then any of letter/digit/
@@ -58,5 +59,5 @@ def require_valid_name(name: str, kind: str = "container name") -> None:
     message body keeps wording consistent across commands.
     """
     if not is_valid_name(name):
-        crit_error(f"{kind} '{name}' is not valid. {NAME_RULE_HINT}")
+        crit_error(_("{kind} '{name}' is not valid. {NAME_RULE_HINT}", kind = kind, name = name, NAME_RULE_HINT = NAME_RULE_HINT))
         sys.exit(1)

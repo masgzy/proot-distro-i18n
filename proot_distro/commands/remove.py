@@ -65,6 +65,7 @@ from proot_distro.helpers.docker import (
     parse_image_ref,
     with_explicit_tag,
 )
+from proot_distro.i18n import _
 
 # Minimum length of an image-ID prefix accepted as an identifier. Short
 # enough to stay convenient, long enough that a typo is unlikely to name
@@ -142,29 +143,29 @@ def _remove_container(args) -> None:
     # is not followed and not touched (see dirfd.rmtree_at).
     entry_st = container_entry_lstat(container_name)
     if entry_st is None:
-        crit_error(f"container '{container_name}' is not installed.")
+        crit_error(_("container '{container_name}' is not installed.", container_name = container_name))
         sys.exit(1)
 
     with ContainerLock(container_name, exclusive=True, command="remove"):
         if not stat.S_ISDIR(entry_st.st_mode):
-            warn(f"'{quote_path(container_dir(container_name))}' is not a "
-                 f"container directory; removing that entry itself. "
-                 f"Whatever it names is left where it is.")
-        log_info(f"Removing container '{container_name}'...")
+            warn(_("'{path}' is not a container directory; removing that "
+                   "entry itself. Whatever it names is left where it is.",
+                   path = quote_path(container_dir(container_name))))
+        log_info(_("Removing container '{container_name}'...", container_name = container_name))
 
         on_remove = None
         if verbose:
             # Every component below the container directory is a name the
             # guest chose, and an ESC in one repaints the terminal.
             def on_remove(path):
-                log_info(f"Removed: '{quote_path(path)}'")
+                log_info(_("Removed: '{path}'", path = quote_path(path)))
 
         if not _remove_path(container_dir(container_name), on_remove):
             log_error("Finished with errors. Some files probably were not "
                       "deleted.")
             sys.exit(1)
 
-    log_info("Finished removing the container.")
+    log_info(_("Finished removing the container."))
 
 
 # ---------------------------------------------------------------------------

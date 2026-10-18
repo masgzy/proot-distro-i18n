@@ -35,6 +35,7 @@ from proot_distro.l2s import rewrite_l2s_targets
 from proot_distro.paths import (
     container_is_installed, container_rootfs, open_container_dir,
 )
+from proot_distro.i18n import _
 
 
 def _legacy_dir_fd(container_name: str):
@@ -104,4 +105,4 @@ def migrate_legacy_rootfs(container_name: str) -> None:
         )
     finally:
         os.close(rootfs_fd)
-    log_info("Migration complete.")
+    log_info(_("Migration complete."))

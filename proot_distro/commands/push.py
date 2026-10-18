@@ -44,6 +44,7 @@ from proot_distro.helpers.docker import (
 )
 from proot_distro.progress import fmt_size
 from proot_distro.constants import PROGRAM_NAME
+from proot_distro.i18n import _
 
 
 def command_push(args):
@@ -54,7 +55,7 @@ def command_push(args):
     allow_insecure = bool(getattr(args, "allow_insecure", False))
 
     if not image_ref:
-        crit_error("image reference is not specified (e.g. 'myrepo/myapp:1.0').")
+        crit_error(_("image reference is not specified (e.g. 'myrepo/myapp:1.0')."))
         sys.exit(1)
 
     # Refused here, before the cache is asked about it, so a reference
@@ -73,7 +74,7 @@ def command_push(args):
     if override_arch:
         target_arch = normalize_arch(override_arch)
         if target_arch is None:
-            crit_error(f"unknown architecture '{override_arch}'.")
+            crit_error(_("unknown architecture '{override_arch}'.", override_arch = override_arch))
             sys.exit(1)
     else:
         target_arch = get_device_cpu_arch()
@@ -81,7 +82,7 @@ def command_push(args):
     # Pre-flight check: refuse early when no manifest is cached for this
     # image_ref + arch. This catches a typoed tag before we open a
     # network connection.
-    manifest, _, _ = load_manifest_cache(image_ref, target_arch)
+    manifest, _cfg, _layers = load_manifest_cache(image_ref, target_arch)
     if manifest is None:
         crit_error(
             f"No image found in local cache for "
@@ -90,7 +91,7 @@ def command_push(args):
         )
         sys.exit(1)
 
-    registry, _, _ = parse_image_ref(image_ref)
+    registry, _repo, _tag = parse_image_ref(image_ref)
     display_registry = registry or "docker.io"
 
     if not quiet:
@@ -104,25 +105,25 @@ def command_push(args):
         if sys.stderr.isatty():
             sys.stderr.write("\r\033[K")
             sys.stderr.flush()
-        log_error("Aborted by user.")
+        log_error(_("Aborted by user."))
         sys.exit(1)
     except NETWORK_ERRORS as exc:
         if sys.stderr.isatty():
             sys.stderr.write("\r\033[K")
             sys.stderr.flush()
-        log_error(f"Network error: {exc}")
+        log_error(_("Network error: {exc}", exc = exc))
         sys.exit(1)
     except RuntimeError as exc:
         if sys.stderr.isatty():
             sys.stderr.write("\r\033[K")
             sys.stderr.flush()
-        log_error(f"Error: {exc}")
+        log_error(_("Error: {exc}", exc = exc))
         sys.exit(1)
 
     if quiet:
         return
 
-    log_info("Push complete.")
+    log_info(_("Push complete."))
     msg()
     msg(f"{C['CYAN']}Repository: "
         f"{C['GREEN']}{result['registry']}/{result['repo']}{C['RST']}")

@@ -87,6 +87,7 @@ from proot_distro.message import (
     crit_error, log_info, log_error, quote_error, quote_path,
 )
 from proot_distro.progress import fmt_size
+from proot_distro.i18n import _
 
 
 def _opendir_relaxing(dir_fd: int, name: str, st):
@@ -252,15 +253,16 @@ def command_clear_cache(args) -> None:
         try:
             names = dirfd.listdir_at(root_fd)
         except OSError as exc:
-            crit_error(f"cannot read the cache directory "
-                       f"'{quote_path(BASE_CACHE_DIR)}': {quote_error(exc)}")
+            crit_error(_("cannot read the cache directory "
+                        "'{cache_dir}': {exc}",
+                        cache_dir=quote_path(BASE_CACHE_DIR), exc=quote_error(exc)))
             sys.exit(1)
 
         if not names:
-            log_info("Cache is empty.")
+            log_info(_("Cache is empty."))
             return
 
-        log_info("Clearing cache...")
+        log_info(_("Clearing cache..."))
 
         # Through descriptors, and iteratively. On Termux this directory
         # sits under the bound $TERMUX_PREFIX, so a guest can build a tree
@@ -277,11 +279,11 @@ def command_clear_cache(args) -> None:
             top = os.path.join(BASE_CACHE_DIR, name)
 
             def _failed(rel, exc, top=top):
-                log_error(f"Cannot remove '{_under(rel, top)}': "
-                          f"{quote_error(exc)}")
+                log_error(_("Cannot remove '{path}': {exc}",
+                            path=_under(rel, top), exc=quote_error(exc)))
 
             def _removed(rel, top=top):
-                log_info(f"Removing: '{_under(rel, top)}'")
+                log_info(_("Removing: '{path}'", path=_under(rel, top)))
 
             dirfd.rmtree_at(
                 root_fd, name, force=True, on_error=_failed,
@@ -290,7 +292,7 @@ def command_clear_cache(args) -> None:
     finally:
         os.close(root_fd)
 
-    log_info(f"Reclaimed {fmt_size(total)} of disk space.")
+    log_info(_("Reclaimed {size} of disk space.", size=fmt_size(total)))
 
 
 # ---------------------------------------------------------------------------

@@ -31,7 +31,24 @@ import textwrap
 from proot_distro.constants import (
     PROGRAM_NAME, CANONICAL_PROGRAM_NAME, PROGRAM_AUTHOR, PROGRAM_VERSION,
 )
+from proot_distro.i18n import _, get_language
 from proot_distro.message import C, msg
+
+
+# Section labels in both languages. render_page picks the right one
+# based on the active language so the labels stay in sync with the
+# page content (which is language-specific via pages.py/pages_en.py).
+_SECTION_LABELS = {
+    "usage":     {"zh_CN": "用法",   "en": "USAGE"},
+    "description": {"zh_CN": "描述", "en": "DESCRIPTION"},
+    "options":   {"zh_CN": "选项",   "en": "OPTIONS"},
+    "examples":  {"zh_CN": "示例",   "en": "EXAMPLES"},
+}
+
+
+def _label(key: str) -> str:
+    lang = get_language()
+    return _SECTION_LABELS[key].get(lang, _SECTION_LABELS[key]["en"])
 
 
 # Help text is wrapped to fit comfortably on both narrow phone PTYs and
@@ -127,7 +144,8 @@ def usage_line(usage: str, width: int) -> None:
 def aliases_block(aliases) -> None:
     sep = f"{C['CYAN']}, {C['RST']}"
     parts = [f"{C['UGREEN']}{a}{C['RST']}" for a in aliases]
-    msg(f"  {C['CYAN']}Aliases:{C['RST']} {sep.join(parts)}")
+    label = _("Aliases") if get_language() != "zh_CN" else _("别名")
+    msg(f"  {C['CYAN']}{label}:{C['RST']} {sep.join(parts)}")
 
 
 def _options_stacked(options, width: int) -> None:
@@ -297,22 +315,22 @@ def render_page(page: dict) -> None:
     width = term_width()
 
     if page.get("usage"):
-        section("USAGE")
+        section(_label("usage"))
         usage_line(page["usage"], width)
         if page.get("aliases"):
             msg()
             aliases_block(page["aliases"])
 
     if page.get("summary"):
-        section("DESCRIPTION")
+        section(_label("description"))
         paragraph(page["summary"], width)
 
     if page.get("options"):
-        section("OPTIONS")
+        section(_label("options"))
         options_block(page["options"], width)
 
     if page.get("examples"):
-        section("EXAMPLES")
+        section(_label("examples"))
         shell_block(page["examples"], width)
 
     for block in page.get("footer", []):
