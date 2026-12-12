@@ -101,6 +101,7 @@ _proot_distro() {
                 'setting:查看与修改用户设置'
                 'update:更新 pd 本体与 nproot 运行时'
                 'version:显示版本与构建信息'
+                'web:本地 Web 管理面板'
                 'help:显示帮助'
 =======
                 'install:install a container from a Docker image or local archive'
@@ -124,6 +125,7 @@ _proot_distro() {
                 'setting:view and change user settings'
                 'update:update pd itself and the nproot runtime'
                 'version:show version and build information'
+                'web:local web management panel'
                 'help:show help'
             )
             _describe '命令' subcommands
@@ -406,12 +408,22 @@ _proot_distro() {
                     ;;
 
                 # -----------------------------------------------------------
+                web)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[显示帮助]' \
+                        '(-p --port)'{-p,--port}'[监听端口]' \
+                        '(-l --listen)'{-l,--listen}'[绑定地址]' \
+                        '--token[鉴权 token]' \
+                        '--open[启动后打开浏览器]'
+                    ;;
+
+                # -----------------------------------------------------------
                 help)
                     local -a topics
                     topics=(
                         install remove rename reset login list ps kill
                         backup restore clear-cache copy sync run
-                        build push mirror lang setting update version
+                        build push mirror lang setting update version web
                     )
                     _describe '主题' topics
                     ;;

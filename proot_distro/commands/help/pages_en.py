@@ -1259,6 +1259,56 @@ HELP_PAGES = {
             },
         ],
     },
+
+    "web": {
+        "usage": "web [-p PORT] [-l ADDR] [--token TOKEN] [--open]",
+        "summary": (
+            "Serve the local web management panel (fork-specific): "
+            "settings, updates, container create/remove and registry "
+            "mirror switching, clicked instead of typed.\n\n"
+            "The panel runs inside the pd process and calls the Python "
+            "layer directly (no subprocess); long jobs (install / "
+            "update / mirror test) run in background threads and stream "
+            "their output to the on-page console."
+        ),
+        "options": [
+            ("-h, --help", "Show this help."),
+            ("-p, --port PORT", "Port to listen on (default 8799, or PD_WEB_PORT)."),
+            ("-l, --listen ADDR", "Address to bind (default 127.0.0.1, or PD_WEB_LISTEN)."),
+            ("--token TOKEN", "Bearer token (default: random, stored in pd-web.json)."),
+            ("--open", "Open the panel in a browser after start."),
+        ],
+        "examples": [
+            f"{PROGRAM_NAME} web",
+            f"{PROGRAM_NAME} web -p 8888",
+            f"{PROGRAM_NAME} web --open",
+        ],
+        "footer": [
+            {
+                "title": "SECURITY MODEL",
+                "intro": (
+                    "Binds 127.0.0.1 by default; binding anything else "
+                    "triggers a loud terminal warning. Every /api/* "
+                    "request requires a Bearer token (constant-time "
+                    "compare); the token file is 0600 inside a 0700 "
+                    "directory. Removals echo the container name and "
+                    "must name an installed container."
+                ),
+            },
+            {
+                "title": "JOBS AND INTERRUPTION",
+                "intro": (
+                    "Jobs run in-process and cannot be terminated like "
+                    "a subprocess could; one job runs at a time and a "
+                    "second one is rejected. Ctrl-C closes the panel "
+                    "and takes a running job with it -- for "
+                    "interruptible operations use the matching pd "
+                    "command in a terminal (it has the Ctrl-C cleanup "
+                    "path)."
+                ),
+            },
+        ],
+    },
 }
 
 
@@ -1287,4 +1337,5 @@ TOP_COMMANDS = [
     ("setting", "View and change user settings (put/reset/ls)."),
     ("update", "Update pd itself and the nproot runtime (--check first)."),
     ("version", "Show version and build information (v / ver / -V)."),
+    ("web", "Local web management panel (settings/updates/containers/mirrors)."),
 ]

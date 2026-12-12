@@ -230,6 +230,7 @@ def build_parser() -> _PdArgumentParser:
     _mirror(sub)
     _lang(sub)
     _setting(sub)
+    _web(sub)
     _update(sub)
     _version(sub)
 
@@ -263,6 +264,30 @@ def _setting(sub):
     )
     p.add_argument("item", nargs="?", default=None, metavar="ITEM")
     p.add_argument("value", nargs="?", default=None, metavar="VALUE")
+    p.add_argument("-h", "--help", action="store_true")
+
+
+def _web(sub):
+    # 本地 Web 管理面板（本 fork 特有）。默认只监听回环地址，
+    # 首次运行生成随机 token 存 pd-web.json。
+    p = sub.add_parser("web", add_help=False)
+    p._pd_command = "web"
+    p.add_argument(
+        "-p", "--port", dest="port", type=int, default=None, metavar="PORT",
+        help="port to listen on (default 8799, or PD_WEB_PORT)",
+    )
+    p.add_argument(
+        "-l", "--listen", dest="listen", default=None, metavar="ADDR",
+        help="address to bind (default 127.0.0.1, or PD_WEB_LISTEN)",
+    )
+    p.add_argument(
+        "--token", dest="token", default=None,
+        help="bearer token (default: random, stored in pd-web.json)",
+    )
+    p.add_argument(
+        "--open", dest="open", action="store_true",
+        help="open the panel in a browser after start",
+    )
     p.add_argument("-h", "--help", action="store_true")
 
 

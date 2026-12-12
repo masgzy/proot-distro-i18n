@@ -65,6 +65,7 @@ from proot_distro.commands.lang import command_lang
 from proot_distro.commands.setting import command_setting
 from proot_distro.commands.update import command_update
 from proot_distro.commands.version import command_version
+from proot_distro.commands.web import command_web
 
 
 _COMMAND_HANDLERS = {
@@ -90,6 +91,7 @@ _COMMAND_HANDLERS = {
     "setting":     command_setting,
     "update":      command_update,
     "version":     command_version,
+    "web":         command_web,
     "help":        command_help,
 }
 
@@ -157,7 +159,7 @@ def _refuse_nested_proot() -> None:
 
 # Commands that never invoke proot — exempt from the proot-on-PATH
 # startup probe. Documented inline so future commands can opt in.
-_PROOT_EXEMPT_COMMANDS = frozenset({"build", "push", "kill", "ps", "mirror", "search", "lang", "setting", "update", "help", "version"})
+_PROOT_EXEMPT_COMMANDS = frozenset({"build", "push", "kill", "ps", "mirror", "search", "lang", "setting", "update", "help", "version", "web"})
 
 
 def ensure_proot_installed() -> None:

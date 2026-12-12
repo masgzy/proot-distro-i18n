@@ -34,7 +34,7 @@ pip install git+https://github.com/masgzy/proot-distro-i18n.git
 - [安装](#安装)
 - [快速开始](#快速开始)
 - [命令速览](#命令速览)
-- [pd-web 管理面板](#pd-web-管理面板)
+- [pd web 管理面板](#pd-web-管理面板)
 - [镜像源管理（mirror）](#镜像源管理mirror)
 - [用户设置（setting）](#用户设置setting)
 - [界面语言（lang）](#界面语言lang)
@@ -172,35 +172,43 @@ pd remove ubuntu            # 删除
 | `lang` | — | 界面语言（本仓库新增） |
 | `update` | — | 自更新 pd 本体 + nproot（本仓库新增） |
 | `version` | `v` `ver` | 版本与构建信息（本仓库新增；顶层 `-V` 亦可） |
+| `web` | — | 本地 Web 管理面板（本仓库新增） |
 | `help` | `h` `hel` `he` | 帮助 |
 
 提 issue 时请附上 `pd version` 的完整输出（版本、构建 hash、实际运行时与语言）。
 
-## pd-web 管理面板
+## pd web 管理面板
 
-一个单文件 Web UI，把最常敲的几条命令点出来：改设置、跑更新、建 / 删容器、
-切镜像源。只依赖 Python 3 标准库，装好 pd 的环境就能跑。
+内置的本地 Web 管理面板：`pd web` 一条命令启动，把最常敲的几条命令点出来
+——改设置、跑更新、建 / 删容器、切镜像源。面板与 pd **同进程**，操作直接
+调用 Python 层实现（无子进程）：快速读取走无打印输出的数据层，长任务
+（install / update / 测速）在后台线程里跑的就是 CLI 分发的那些命令入口，
+输出实时流到页面上的任务控制台。
 
-| ![pd-web 设置页](webui/pd-web.png) |
+| ![pd web 设置页](webui/pd-web.png) |
 |:--:|
 | 设置页：`passthrough` / `distro_mirror` 开关、`dns` 输入与恢复默认，等价 `pd setting put/reset` |
 
 ```bash
-python3 webui/pd-web.py            # 默认 http://127.0.0.1:8799
+pd web                   # 默认 http://127.0.0.1:8799
+pd web -p 8888 --open    # 指定端口并尝试自动打开浏览器
 ```
 
-- **改设置**：`pd setting` 的完整界面化（开关 / 输入 / 单项与全部恢复默认），语言
-  切换也在这里；
+- **改设置**：`pd setting` 的完整界面化（开关 / 输入 / 单项与全部恢复默认），
+  界面语言切换也在这里；
 - **更新**：`pd update` 的 `--check` / `--force` / `--pd-only` / `--runtime-only`
-  全部做成勾选项，不用记长参数；输出实时流到页面上的任务控制台；
+  全部做成勾选项，不用记长参数；
 - **容器**：创建（发行版名或 OCI 镜像引用）、删除（回显容器名二次确认）、
   登录命令一键复制；
-- **镜像源**：查看 / 切换 / 清除 / 并发测速（`--use-best` 一键切最快）。
+- **镜像源**：表格化查看 17 个内置源、行内切换、并发测速（`--use-best`
+  一键切最快）。
 
-安全模型：默认只监听 `127.0.0.1`（改 `--listen` 绑外网地址时终端和页面都会警告）；
-首次启动随机生成 token（保存于 `pd-web.json`，权限 0600），所有 API 要求
-`Authorization: Bearer <token>`；命令一律走 argv 白名单校验，不经 shell。
-手机上的实际效果见 [`webui/pd-web-mobile.png`](webui/pd-web-mobile.png)。
+安全模型：默认只监听 `127.0.0.1`（`-l/--listen` 绑外网地址时终端与页面都会
+警告）；首次运行随机生成 token（保存于 `pd-web.json`，权限 0600），所有 API
+要求 `Authorization: Bearer <token>`。任务在进程内运行、不可中断，同一时刻
+只跑一个，完整语义见 `pd web -h`。手机上的实际效果见
+[`webui/pd-web-mobile.png`](webui/pd-web-mobile.png)，镜像源表格见
+[`webui/pd-web-mirror.png`](webui/pd-web-mirror.png)。
 
 ## 镜像源管理（mirror）
 
@@ -366,7 +374,8 @@ pytest                       # live 标记的用例需 RUN_LIVE_TESTS=1（会碰
   登记。
 - **发布流程**：推送 `v*` tag → `publish.yml` 构建 wheel/sdist 附到 GitHub Release
   （含构建证明）；`tests.yml` 在每次 push / PR 跑单测。**CI 中间构建不经
-  nightly.link 等渠道分发**，对外只有 Release；web 管理面板在 `webui/pd-web.py`。
+  nightly.link 等渠道分发**，对外只有 Release；内置 `pd web` 管理面板
+  （`proot_distro/commands/web.py` + `webui_page.py`）。
 
 ## 许可证
 

@@ -71,7 +71,7 @@ end
 function __proot_distro_no_subcommand
     not __fish_seen_subcommand_from \
         install search remove rename reset login list ps kill backup restore \
-        clear-cache copy sync run build push mirror lang setting update version help
+        clear-cache copy sync run build push mirror lang setting update version web help
 end
 
 # ---------------------------------------------------------------------------
@@ -98,6 +98,7 @@ complete -c proot-distro -f -n __proot_distro_no_subcommand -a lang        -d '�
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a setting     -d '查看与修改用户设置'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a update      -d '更新 pd 本体与 nproot 运行时'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a version     -d '显示版本与构建信息'
+complete -c proot-distro -f -n __proot_distro_no_subcommand -a web         -d '本地 Web 管理面板'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a help        -d '显示帮助'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a install     -d 'Install a container from a Docker image or local archive'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a search      -d 'Search Docker Hub for images'
@@ -118,6 +119,7 @@ complete -c proot-distro -f -n __proot_distro_no_subcommand -a build       -d 'B
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a push        -d 'Push a locally built image to a registry'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a lang        -d 'Show and set the UI language'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a version     -d 'Show version and build information'
+complete -c proot-distro -f -n __proot_distro_no_subcommand -a web         -d 'Local web management panel'
 complete -c proot-distro -f -n __proot_distro_no_subcommand -a help        -d 'Show help'
 
 # 全局帮助标志（子命令之前）
@@ -468,6 +470,16 @@ complete -c proot-distro -f -n '__fish_seen_subcommand_from lang'     -s h -l he
 # ---------------------------------------------------------------------------
 complete -c proot-distro -f -n '__fish_seen_subcommand_from version' -s h -l help -d '显示本帮助'
 complete -c pd -f -n '__fish_seen_subcommand_from version'           -s h -l help -d '显示本帮助'
+complete -c proot-distro -f -n '__fish_seen_subcommand_from web' -s p -l port   -r -d '监听端口'
+complete -c proot-distro -f -n '__fish_seen_subcommand_from web' -s l -l listen -r -d '绑定地址'
+complete -c proot-distro -f -n '__fish_seen_subcommand_from web' -l token        -r -d '鉴权 token'
+complete -c proot-distro -f -n '__fish_seen_subcommand_from web' -l open            -d '启动后打开浏览器'
+complete -c proot-distro -f -n '__fish_seen_subcommand_from web' -s h -l help       -d '显示本帮助'
+complete -c pd -f -n '__fish_seen_subcommand_from web'           -s p -l port   -r -d '监听端口'
+complete -c pd -f -n '__fish_seen_subcommand_from web'           -s l -l listen -r -d '绑定地址'
+complete -c pd -f -n '__fish_seen_subcommand_from web'           -l token        -r -d '鉴权 token'
+complete -c pd -f -n '__fish_seen_subcommand_from web'           -l open            -d '启动后打开浏览器'
+complete -c pd -f -n '__fish_seen_subcommand_from web'           -s h -l help       -d '显示本帮助'
 
 # ---------------------------------------------------------------------------
 # help
@@ -498,6 +510,7 @@ complete -c pd -f -n __proot_distro_no_subcommand -a build       -d '从 Dockerf
 complete -c pd -f -n __proot_distro_no_subcommand -a push        -d '把本地构建的镜像推送到仓库'
 complete -c pd -f -n __proot_distro_no_subcommand -a lang        -d '查看与设置界面语言'
 complete -c pd -f -n __proot_distro_no_subcommand -a version     -d '显示版本与构建信息'
+complete -c pd -f -n __proot_distro_no_subcommand -a web         -d '本地 Web 管理面板'
 complete -c pd -f -n __proot_distro_no_subcommand -a help        -d '显示帮助'
 complete -c pd -f -n __proot_distro_no_subcommand -s h -l help   -d '显示帮助'
 

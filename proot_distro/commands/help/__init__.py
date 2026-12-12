@@ -51,7 +51,7 @@ _HELP_PAGE_NAMES = (
     "build", "push", "backup", "clear-cache", "copy", "install",
     "list", "login", "mirror", "ps", "kill", "remove", "rename",
     "reset", "restore", "run", "sync", "lang", "setting", "update",
-    "version",
+    "version", "web",
 )
 
 

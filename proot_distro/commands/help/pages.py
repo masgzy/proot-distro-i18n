@@ -1214,6 +1214,49 @@ HELP_PAGES = {
             },
         ],
     },
+
+    "web": {
+        "usage": "web [-p PORT] [-l ADDR] [--token TOKEN] [--open]",
+        "summary": (
+            "在本地起一个 Web 管理面板（本 fork 特有）：改设置、跑更新、"
+            "建/删容器、切镜像源，全部点出来。\n\n"
+            "面板与 pd 同进程，操作直接调用 Python 层实现（无子进程）；"
+            "长任务（install / update / 测速）在后台线程执行，输出实时"
+            "流到页面上的控制台。"
+        ),
+        "options": [
+            ("-h, --help", "显示本帮助。"),
+            ("-p, --port PORT", "监听端口（默认 8799，或 PD_WEB_PORT）。"),
+            ("-l, --listen ADDR", "绑定地址（默认 127.0.0.1，或 PD_WEB_LISTEN）。"),
+            ("--token TOKEN", "鉴权 token（默认：首次运行随机生成，存 pd-web.json）。"),
+            ("--open", "启动后尝试用系统浏览器打开面板。"),
+        ],
+        "examples": [
+            f"{PROGRAM_NAME} web",
+            f"{PROGRAM_NAME} web -p 8888",
+            f"{PROGRAM_NAME} web --open",
+        ],
+        "footer": [
+            {
+                "title": "安全模型",
+                "intro": (
+                    "默认只监听 127.0.0.1，改绑别的地址时终端会给出醒目"
+                    "警告。所有 /api/* 请求要求 Bearer token（constant-time"
+                    " 比对）；token 文件权限 0600，目录 0700。删除容器必须"
+                    "回显容器名，且名字必须出现在已安装列表里。"
+                ),
+            },
+            {
+                "title": "任务与中断",
+                "intro": (
+                    "任务在进程内运行，无法像子进程那样中途终止；同一时刻"
+                    "只跑一个任务，第二个会被拒绝。Ctrl-C 关闭面板会连同"
+                    "正在跑的任务一起退出——需要可中断的操作请在终端里"
+                    "直接用对应的 pd 命令（它有 Ctrl-C 清理路径）。"
+                ),
+            },
+        ],
+    },
 }
 
 
@@ -1243,4 +1286,5 @@ TOP_COMMANDS = [
     ("setting", "查看与修改用户设置（put/reset/ls）。"),
     ("update", "更新 pd 本体与 nproot 运行时（--check 先查）。"),
     ("version", "显示版本与构建信息（v / ver / -V）。"),
+    ("web", "本地 Web 管理面板（设置/更新/建删容器/切镜像源）。"),
 ]

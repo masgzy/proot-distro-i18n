@@ -61,7 +61,7 @@ _proot_distro() {
     _init_completion || return
 
     local -r _all_commands="install search remove rename reset login list ps kill backup
-        restore clear-cache copy sync run build push mirror lang setting update version help"
+        restore clear-cache copy sync run build push mirror lang setting update version web help"
 
     # Complete the subcommand itself
     if [[ ${cword} -eq 1 ]]; then
@@ -414,8 +414,13 @@ _proot_distro() {
             ;;
 
         # -----------------------------------------------------------------------
+        web)
+            COMPREPLY=($(compgen -W "-h --help -p --port -l --listen --token --open" -- "${cur}"))
+            ;;
+
+        # -----------------------------------------------------------------------
         help)
-            local topics="install search remove rename reset login list ps kill backup restore clear-cache copy sync run build push mirror lang setting update version"
+            local topics="install search remove rename reset login list ps kill backup restore clear-cache copy sync run build push mirror lang setting update version web"
             COMPREPLY=($(compgen -W "${topics}" -- "${cur}"))
             ;;
 
