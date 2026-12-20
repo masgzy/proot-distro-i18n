@@ -18,8 +18,13 @@ import stat
 
 from types import SimpleNamespace
 
+import pytest
+
 from proot_distro.commands.sync import command_sync
 from proot_distro.paths import container_rootfs
+
+pytestmark = pytest.mark.skipif(
+    not hasattr(os, "link"), reason="hard links unavailable")
 
 
 def _sync(source, destination, **over):

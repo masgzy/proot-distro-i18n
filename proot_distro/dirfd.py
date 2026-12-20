@@ -67,9 +67,8 @@ import os
 import shutil
 import stat
 
-# Directories are opened readable because scandir() needs it; O_PATH is
-# not enough. A directory that cannot be opened this way (execute-only)
-# surfaces as PermissionError, which callers report and skip.
+# Tree walks open directories readable because scandir() needs it. Callers
+# that only need a path-relative anchor can use the O_PATH form below.
 _O_RD_DIR = os.O_RDONLY | os.O_DIRECTORY
 
 # O_PATH opens an entry whatever its permission bits say, which is what
@@ -146,6 +145,19 @@ def opendir(path: str) -> int:
 def opendir_at(dir_fd: int, name: str) -> int:
     """Open subdirectory *name* under dir_fd, refusing a symlink."""
     return os.open(name, _O_RD_DIR | os.O_NOFOLLOW, dir_fd=dir_fd)
+
+
+def opendir_path_at(dir_fd: int, name: str) -> int:
+    """Open a subdirectory for path-relative operations without enumeration.
+
+    O_PATH needs execute/search permission on each ancestor but not read
+    permission to enumerate its entries. The descriptor still anchors the
+    directory inode, and O_NOFOLLOW retains the same symlink refusal as
+    opendir_at(). Do not pass its result to listdir_at()/scandir.
+    """
+    if not getattr(os, "O_PATH", 0):
+        raise OSError(errno.ENOTSUP, "O_PATH is unavailable")
+    return os.open(name, _O_PATH_DIR | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
 def reopen(dir_fd: int, name: str = "") -> int:
@@ -284,7 +296,7 @@ def makedirs_at(dir_fd: int, root: str, parts, mode: int = None):
 
 
 def opendir_under(root: str, parts, *, create: bool = False,
-                  mode: int = None):
+                  mode: int = None, path_only: bool = False):
     """Open the directory *parts* names under *root*. Descriptor, or None.
 
     The descriptor form of makedirs_under(), and the walk both of them
@@ -305,14 +317,23 @@ def opendir_under(root: str, parts, *, create: bool = False,
     or is not a directory, is missing (create=False), or the mkdir
     failed. *mode* is applied to the leaf through its descriptor.
 
-    The caller owns the returned descriptor and must close it.
+    The caller owns the returned descriptor and must close it. With
+    path_only=True the walk returns a non-enumerable O_PATH descriptor
+    for relative file operations; it is intended for callers that never
+    need to list entries and may traverse search-only ancestors.
     """
     try:
-        root_fd = opendir(root)
+        if path_only and mode is not None:
+            raise ValueError("mode cannot be set on a path-only directory walk")
+        if path_only and not getattr(os, "O_PATH", 0):
+            raise OSError(errno.ENOTSUP, "O_PATH is unavailable")
+        root_flags = _O_PATH_DIR | os.O_NOFOLLOW if path_only else _O_RD_DIR
+        root_fd = os.open(root, root_flags)
     except OSError:
         return None
     try:
-        return descend_at(root_fd, parts, create=create, mode=mode)
+        return descend_at(
+            root_fd, parts, create=create, mode=mode, path_only=path_only)
     except OSError:
         return None
     finally:
@@ -352,7 +373,8 @@ def _planted_here(parent_fd: int) -> bool:
     return False
 
 
-def _platform_alias_fd(src: int, name: str, exc: "OSError"):
+def _platform_alias_fd(src: int, name: str, exc: "OSError", *,
+                       path_only: bool = False):
     """A directory fd through a symlink the platform itself maintains,
     or None when this refusal must stay a refusal.
 
@@ -380,13 +402,14 @@ def _platform_alias_fd(src: int, name: str, exc: "OSError"):
     try:
         # O_DIRECTORY on the follow: an alias to a non-directory must
         # keep raising, not quietly become one.
-        return os.open(name, _O_RD_DIR, dir_fd=src)
+        flags = _O_PATH_DIR if path_only else _O_RD_DIR
+        return os.open(name, flags, dir_fd=src)
     except OSError:
         return None
 
 
 def descend_at(dir_fd: int, parts, *, create: bool = False,
-               mode: int = None) -> int:
+               mode: int = None, path_only: bool = False) -> int:
     """Open the directory *parts* names under dir_fd. Descriptor, or raises.
 
     The walk opendir_under() performs, starting from a descriptor the
@@ -401,18 +424,24 @@ def descend_at(dir_fd: int, parts, *, create: bool = False,
     Linux) or a plain file raises rather than being followed. A missing
     level raises FileNotFoundError unless create=True, which makes it
     with mkdirat off the same validated descriptor. *mode* is applied to
-    the leaf through its descriptor.
+    the leaf through its descriptor. With path_only=True, each level is
+    opened O_PATH|O_DIRECTORY|O_NOFOLLOW instead: it can anchor subsequent
+    relative operations without requiring directory-read permission, but
+    cannot be enumerated. No mode may be requested in this form.
 
     dir_fd itself is left open; with no parts the answer is a fresh
     descriptor on the same directory, so the caller owns and closes what
     comes back either way.
     """
+    if path_only and mode is not None:
+        raise ValueError("mode cannot be set on a path-only directory walk")
+    open_dir = opendir_path_at if path_only else opendir_at
     fd = None
     try:
         for part in parts:
             src = dir_fd if fd is None else fd
             try:
-                nxt = opendir_at(src, part)
+                nxt = open_dir(src, part)
             except FileNotFoundError:
                 if not create:
                     raise
@@ -420,9 +449,10 @@ def descend_at(dir_fd: int, parts, *, create: bool = False,
                     os.mkdir(part, 0o777, dir_fd=src)
                 except FileExistsError:
                     pass            # lost a race with another writer
-                nxt = opendir_at(src, part)
+                nxt = open_dir(src, part)
             except OSError as exc:
-                aliased = _platform_alias_fd(src, part, exc)
+                aliased = _platform_alias_fd(
+                    src, part, exc, path_only=path_only)
                 if aliased is None:
                     raise
                 nxt = aliased
@@ -430,7 +460,7 @@ def descend_at(dir_fd: int, parts, *, create: bool = False,
                 os.close(fd)
             fd = nxt
         if fd is None:
-            fd = reopen(dir_fd)
+            fd = (os.dup(dir_fd) if path_only else reopen(dir_fd))
         if mode is not None:
             _chmod_fd(fd, mode)
         opened, fd = fd, None

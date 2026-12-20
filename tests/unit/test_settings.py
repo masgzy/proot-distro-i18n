@@ -167,7 +167,7 @@ def test_get_setting_unknown_name_raises_keyerror():
 # the login-side consumer
 # ---------------------------------------------------------------------------
 
-TERMUX_BIN = "/data/data/com.termux/files/usr/bin"
+TERMUX_BIN = f"{login_mod.TERMUX_PREFIX}/bin"
 
 
 def _with_passthrough(monkeypatch, value):

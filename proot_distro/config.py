@@ -155,10 +155,13 @@ def _open_config_dir(path: str = None, *, create: bool = False):
 
     按名字的 ``os.makedirs + open`` 会让客人种在 ``$PREFIX/etc`` 或
     ``proot-distro`` 层上的符号链接把读写指向任意宿主目录，而 FIFO
-    则会让读挂死。这里从根目录开始逐层 opendir_at（O_NOFOLLOW），
-    调用方拿到的是验证过的 inode 描述符。桌面 Linux 上同样成立。
+    则会让读挂死。这里从根目录开始逐层以 O_NOFOLLOW 下钻，
+    调用方拿到的是验证过的 inode 描述符。配置 I/O 只用相对文件操作，
+    不枚举目录，所以返回 path-only 描述符；Android 上搜索权限足以
+    遍历系统祖先，不必要求对它们有目录读取权限。
     """
-    return dirfd.opendir_under(os.sep, _config_dir_parts(path), create=create)
+    return dirfd.opendir_under(
+        os.sep, _config_dir_parts(path), create=create, path_only=True)
 
 
 def read_json_in_config(path: str):

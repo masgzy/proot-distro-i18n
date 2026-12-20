@@ -41,6 +41,44 @@ def termux_layout(monkeypatch, tmp_path):
             "fallback": str(fallback), "home": str(home)}
 
 
+def test_config_io_works_through_search_only_ancestor(tmp_path):
+    if os.getuid() == 0:
+        pytest.skip("directory read permissions are not enforced for root")
+    if not getattr(os, "O_PATH", 0):
+        pytest.skip("O_PATH is unavailable")
+
+    parent = tmp_path / "search-only"
+    config_dir = parent / "cfg"
+    config_dir.mkdir(parents=True)
+    original_mode = os.stat(parent).st_mode & 0o7777
+    os.chmod(parent, 0o111)
+    try:
+        try:
+            probe = os.open(str(parent), os.O_RDONLY | os.O_DIRECTORY)
+        except PermissionError:
+            pass
+        else:
+            os.close(probe)
+            pytest.skip("filesystem does not enforce directory-read permissions")
+
+        config_file = str(config_dir / "config.json")
+        assert config_mod.write_json_in_config(config_file, {"safe": True})
+        assert config_mod.read_json_in_config(config_file) == {"safe": True}
+    finally:
+        os.chmod(parent, original_mode)
+
+
+def test_config_io_refuses_a_symlinked_directory_component(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = tmp_path / "config-dir"
+    link.symlink_to(outside, target_is_directory=True)
+
+    config_file = str(link / "config.json")
+    assert config_mod.write_json_in_config(config_file, {"unsafe": True}) is False
+    assert not (outside / "config.json").exists()
+
+
 def test_probe_reports_an_unwritable_primary(termux_layout):
     assert config_mod._config_writable(config_mod.CONFIG_FILE) is False
 

@@ -298,7 +298,7 @@ def test_root_is_proot_accepts_renamed_binary(monkeypatch, tmp_path):
     alt = tmp_path / "proot-static"
     shutil.copy(shutil.which("sh"), alt)
     alt.chmod(0o755)
-    proc = subprocess.Popen([str(alt), "-c", "sleep 30"])
+    proc = subprocess.Popen([str(alt), "-c", "sleep 30 & wait"])
     try:
         time.sleep(0.3)
         monkeypatch.delenv("PD_PROOT_BIN", raising=False)

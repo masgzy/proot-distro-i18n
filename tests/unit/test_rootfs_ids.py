@@ -26,18 +26,24 @@ def test_username_prefers_the_host_table():
 
 
 def test_username_falls_back_to_u_prefix_for_app_uid(monkeypatch):
+    import grp
     import pwd
     monkeypatch.setattr(pwd, "getpwuid",
                         lambda u: (_ for _ in ()).throw(KeyError(u)))
+    monkeypatch.setattr(grp, "getgrgid",
+                        lambda g: (_ for _ in ()).throw(KeyError(g)))
     # Android app uid range: Termux spells these "u10123".
     assert rootfs._termux_username(10123) == "u10123"
     assert rootfs._termux_groupname(10123) == "u10123"
 
 
 def test_username_falls_back_to_aid_prefix_for_system_uid(monkeypatch):
+    import grp
     import pwd
     monkeypatch.setattr(pwd, "getpwuid",
                         lambda u: (_ for _ in ()).throw(KeyError(u)))
+    monkeypatch.setattr(grp, "getgrgid",
+                        lambda g: (_ for _ in ()).throw(KeyError(g)))
     # aid_* range (system ids such as inet: 3003).
     assert rootfs._termux_username(3003) == "aid_3003"
     assert rootfs._termux_groupname(3003) == "aid_3003"
@@ -82,10 +88,13 @@ def etc_fd(tmp_path):
 
 
 def test_registration_writes_with_a_derived_name(etc_fd, monkeypatch):
+    import grp
     import pwd
     fd, etc = etc_fd
     monkeypatch.setattr(pwd, "getpwuid",
                         lambda u: (_ for _ in ()).throw(KeyError(u)))
+    monkeypatch.setattr(grp, "getgrgid",
+                        lambda g: (_ for _ in ()).throw(KeyError(g)))
     monkeypatch.setattr(rootfs.os, "getuid", lambda: 10123)
     monkeypatch.setattr(rootfs.os, "getgid", lambda: 10123)
     monkeypatch.setattr(rootfs.os, "getgroups", lambda: [10123])

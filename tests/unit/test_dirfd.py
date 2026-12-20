@@ -193,6 +193,7 @@ def test_copy_tree_at_does_not_follow_symlinked_dirs(tmp_path):
     assert sorted(os.listdir(dst)) == ["link"]
 
 
+@pytest.mark.skipif(not hasattr(os, "link"), reason="hard links unavailable")
 def test_open_new_at_replaces_a_name_rather_than_writing_into_it(tmp_path):
     """A hardlink is invisible to O_NOFOLLOW: it *is* the file, twice named.
 
@@ -220,6 +221,7 @@ def test_open_new_at_replaces_a_name_rather_than_writing_into_it(tmp_path):
     assert (box / "planted").read_text() == "payload"
 
 
+@pytest.mark.skipif(not hasattr(os, "link"), reason="hard links unavailable")
 def test_copy_file_at_never_writes_through_a_hardlink(tmp_path):
     src = tmp_path / "payload"
     src.write_text("payload")
@@ -460,10 +462,13 @@ def test_make_writable_works_on_an_o_path_fd(tmp_path):
 
     fd = os.open(str(d), dirfd._O_PATH_DIR)
     try:
-        with pytest.raises(OSError) as exc:
-            os.fchmod(fd, 0o700)        # the call that used to be swallowed
-        assert exc.value.errno == errno.EBADF
-        dirfd.make_writable(fd)
+        try:
+            os.fchmod(fd, 0o700)
+        except OSError as exc:
+            assert exc.errno == errno.EBADF
+            dirfd.make_writable(fd)
+        else:
+            pytest.skip("kernel permits fchmod on O_PATH descriptors")
     finally:
         os.close(fd)
 

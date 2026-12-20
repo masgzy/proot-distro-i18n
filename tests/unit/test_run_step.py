@@ -4,6 +4,7 @@
 # on it (off Termux, where proot has no --kill-on-exit) and then went on
 # writing into the stage rootfs the layer is diffed from.
 
+import ctypes
 import os
 import subprocess
 import sys
@@ -39,19 +40,89 @@ def _stop(proc):
 
 @pytest.fixture
 def subreaper():
-    """The flag that puts a step's orphans back within reach."""
-    if not run_step._become_subreaper():
-        pytest.skip("kernel refuses PR_SET_CHILD_SUBREAPER")
-    return True
+    """Require independently verified orphan adoption and /proc visibility."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        pytest.skip(
+            "kernel refuses PR_SET_CHILD_SUBREAPER "
+            f"(errno {ctypes.get_errno()})")
+    assert run_step._become_subreaper(), (
+        "_become_subreaper() failed after native prctl succeeded")
+
+    try:
+        baseline = set(_raw_children())
+    except OSError as exc:
+        pytest.skip(f"cannot inspect /proc children: {exc}")
+    launcher = (
+        "import subprocess, sys; "
+        "child=subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(60)']); "
+        "print(child.pid, flush=True)"
+    )
+    probe = subprocess.Popen(
+        [sys.executable, "-c", launcher], stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, text=True,
+    )
+    child_pid = None
+    try:
+        line = probe.stdout.readline()
+        if line.strip().isdigit():
+            child_pid = int(line)
+        probe.wait(timeout=5)
+        if child_pid is None:
+            pytest.fail("subreaper capability probe did not report its child PID")
+
+        deadline = time.monotonic() + 3
+        adopted_by_wait = False
+        while time.monotonic() < deadline:
+            try:
+                result, _ = os.waitpid(child_pid, os.WNOHANG)
+            except ChildProcessError:
+                pytest.skip("kernel did not adopt orphaned descendants")
+            if result == 0:
+                adopted_by_wait = True
+                break
+            time.sleep(0.05)
+        if not adopted_by_wait:
+            pytest.skip("adopted-child capability probe did not settle")
+
+        try:
+            raw_children = _raw_children()
+        except OSError as exc:
+            pytest.skip(f"cannot inspect /proc children: {exc}")
+        if child_pid not in raw_children - baseline:
+            pytest.skip("/proc children does not expose adopted descendants")
+
+        # Capability is established from waitpid plus the raw proc file.
+        # Only now consult the product helper: a regression here must fail.
+        assert child_pid in run_step._adopted(baseline), (
+            "_adopted() omitted a PID visible in /proc children")
+    finally:
+        if child_pid is not None:
+            try:
+                os.kill(child_pid, 9)
+            except OSError:
+                pass
+            try:
+                os.waitpid(child_pid, 0)
+            except OSError:
+                pass
+        if probe.poll() is None:
+            probe.kill()
+            probe.wait()
 
 
-def test_a_step_that_ends_cleanly_is_simply_waited_for(subreaper):
-    baseline = set(run_step._adopted())
+def _raw_children():
+    with open(f"/proc/{os.getpid()}/task/{os.getpid()}/children") as fh:
+        return {int(pid) for pid in fh.read().split() if pid.isdigit()}
+
+
+def test_a_step_that_ends_cleanly_is_simply_waited_for():
     proc = subprocess.Popen(["sh", "-c", "exit 5"], start_new_session=True)
-    run_step._wait_for_step(proc, baseline)
+    run_step._wait_for_step(proc, ())
 
     assert proc.poll() == 5
-    assert run_step._stop_step(proc.pid, baseline, skip_pid=proc.pid) == 0
+    assert run_step._stop_step(proc.pid, (), skip_pid=proc.pid) == 0
 
 
 def test_a_backgrounded_leftover_ends_the_wait_and_is_stopped(subreaper,
@@ -151,7 +222,7 @@ def test_leftovers_never_names_this_process_or_its_group():
                                None) == []
 
 
-def test_group_members_skips_what_it_is_told_to(subreaper):
+def test_group_members_skips_what_it_is_told_to():
     proc = subprocess.Popen(["sh", "-c", "sleep 5"], start_new_session=True)
     try:
         members = run_step._group_members(proc.pid)

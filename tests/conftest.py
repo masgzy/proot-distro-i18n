@@ -18,6 +18,16 @@ import tempfile
 # Sandbox the environment BEFORE importing proot_distro.
 # ---------------------------------------------------------------------------
 
+_TERMUX_TEST_SANDBOX = os.environ.get("PD_TEST_TERMUX_SANDBOX") == "1"
+if _TERMUX_TEST_SANDBOX:
+    # Termux exposes its private app directory through /data/data, which is
+    # a symlink to /data/user/0 on current Android. The project deliberately
+    # refuses symlinked path components for host-side writes, so pytest's
+    # default temp root must use the canonical spelling when exercising those
+    # paths on the native Android filesystem.
+    _TMP_ROOT = os.path.realpath(tempfile.gettempdir())
+    os.environ["TMPDIR"] = _TMP_ROOT
+    tempfile.tempdir = _TMP_ROOT
 _SANDBOX = tempfile.mkdtemp(prefix="pd-tests-")
 os.environ["XDG_DATA_HOME"] = os.path.join(_SANDBOX, "data")
 os.environ["XDG_CACHE_HOME"] = os.path.join(_SANDBOX, "cache")
@@ -46,8 +56,15 @@ for _v in (
     "PD_DOCKER_AUTH",
     "PROOT_NO_SECCOMP",
     "PROOT_VERBOSE",
+    "NPROOT_DEBUG",
 ):
     os.environ.pop(_v, None)
+
+if _TERMUX_TEST_SANDBOX:
+    # Android still counts as one Termux indicator. Point the prefix indicator
+    # at a nonexistent path so IS_TERMUX becomes false while all runtime/cache
+    # state remains under the temporary XDG sandbox above.
+    os.environ["TERMUX__PREFIX"] = os.path.join(_SANDBOX, "termux-prefix")
 
 # Make tests/_builders.py importable as a top-level module from any test
 # (pytest's default "prepend" import mode only puts each test's own dir on
