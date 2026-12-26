@@ -26,16 +26,27 @@
 
 import os
 import platform
-from importlib.metadata import version, PackageNotFoundError
+from importlib.metadata import distribution, PackageNotFoundError
 
 PROGRAM_AUTHOR = "Termux (@sylirre)"
 PROGRAM_NAME = "proot-distro"
 CANONICAL_PROGRAM_NAME = "PRoot-Distro"
 
-try:
-    PROGRAM_VERSION = version(PROGRAM_NAME)
-except PackageNotFoundError:
-    PROGRAM_VERSION = "rolling"
+def _installed_version():
+    # The CLI name belongs to upstream. Only trust this fork's metadata
+    # when it actually describes the code being executed.
+    try:
+        dist = distribution("proot-distro-i18n")
+        module = dist.locate_file("proot_distro/constants.py")
+        # A local build also leaves egg-info beside the source tree.
+        if dist.read_text("WHEEL") and os.path.samefile(module, __file__):
+            return dist.version or "rolling"
+    except (PackageNotFoundError, OSError):
+        pass
+    return "rolling"
+
+
+PROGRAM_VERSION = _installed_version()
 
 os.umask(0o022)
 
