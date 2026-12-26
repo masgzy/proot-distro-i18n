@@ -462,3 +462,73 @@ def test_update_nproot_fresh_install_into_default_dir(monkeypatch, tmp_path):
     assert update_mod._update_nproot(check_only=False, insecure=False,
                                      force=False) is True
     assert (tmp_path / "fresh" / "nproot").read_bytes() == b"ELF"
+
+
+@pytest.fixture
+def nightly(monkeypatch):
+    run = dict(id=42, event="push", head_branch="main", conclusion="success",
+               head_sha="deadbeef" * 5)
+    asset = dict(id=123, name="nproot-android-arm64", expired=False,
+                 digest="sha256:" + "a" * 64)
+
+    def api(url):
+        if url.endswith("/runs/42/artifacts"):
+            return {"artifacts": [asset]}
+        assert "workflows/nproot-ci.yml/runs?branch=main&event=push&status=success" in url
+        return {"workflow_runs": [run]}
+
+    monkeypatch.setattr(update_mod, "_github_api", api)
+    monkeypatch.setattr(update_mod, "get_device_cpu_arch", lambda: "aarch64")
+    monkeypatch.setattr(update_mod, "find_nproot_bin", lambda: None)
+    return run, asset
+
+
+@pytest.mark.parametrize("key,value", [("expired", True), ("digest", None),
+                                       ("digest", "sha256:aa"), ("id", "../"),
+                                       ("name", "nproot-musl-x86_64-static")])
+def test_nightly_rejects_invalid_asset(nightly, key, value):
+    nightly[1][key] = value
+    with pytest.raises(RuntimeError):
+        update_mod._nightly_asset()
+
+
+@pytest.mark.parametrize("key,value", [("event", "pull_request"), ("head_branch", "dev"),
+                                       ("conclusion", "failure"), ("head_sha", None)])
+def test_nightly_rejects_untrusted_run(nightly, key, value):
+    nightly[0][key] = value
+    with pytest.raises(RuntimeError):
+        update_mod._nightly_asset()
+
+
+def test_nightly_check_only(nightly, monkeypatch):
+    from argparse import Namespace
+    monkeypatch.setattr(update_mod, "_update_pd", lambda *a: pytest.fail("pd update"))
+    monkeypatch.setattr(update_mod, "download_file", lambda *a, **kw: pytest.fail("download"))
+    update_mod.command_update(Namespace(nightly=True, check=True))
+    with pytest.raises(SystemExit):
+        update_mod.command_update(Namespace(nightly=True, pd_only=True))
+
+
+def test_nightly_install(nightly, monkeypatch, tmp_path):
+    dest = tmp_path / "bin"
+    monkeypatch.setattr(update_mod, "_default_nproot_dir", lambda: str(dest))
+
+    def download(url, path, *, insecure, sha256):
+        assert url == "https://nightly.link/masgzy/nproot/actions/artifacts/123.zip"
+        assert not insecure and sha256 == "a" * 64
+        with zipfile.ZipFile(path, "w") as z:
+            for name in ("nproot", "host-census", "preload/libnproot.so",
+                         "preload/libnproot-musl.so"):
+                z.writestr(name, b"ELF")
+
+    monkeypatch.setattr(update_mod, "download_file", download)
+    monkeypatch.setattr(update_mod, "_read_nproot_version", lambda p: "bad0feed")
+    with pytest.raises(RuntimeError):
+        update_mod._update_nproot(False, False, True, nightly=True)
+    assert not dest.exists()
+    monkeypatch.setattr(update_mod, "_read_nproot_version", lambda p: "deadbeef")
+    assert update_mod._update_nproot(False, False, False, nightly=True)
+    assert (dest / "nproot").read_bytes() == b"ELF"
+    monkeypatch.setattr(update_mod, "find_nproot_bin", lambda: str(dest / "nproot"))
+    assert not update_mod._update_nproot(False, False, False, nightly=True)
+    assert update_mod._update_nproot(False, False, True, nightly=True)

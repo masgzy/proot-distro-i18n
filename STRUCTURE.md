@@ -70,7 +70,7 @@ what the command takes (see `locking.py`).
 | `mirror` (`mir`, `mr`) | `mirror.py` | List, probe, and switch Docker registry mirrors; `mirror.json`/`mirrors.json` under `CONFIG_DIR`. | none |
 | `lang` | `lang.py` | Show/set/reset the UI language; the `language` key of `config.json`. | none |
 | `setting` | `setting.py`, `settings.py` | Show/change user settings (registry in `settings.py`, storage in `config.json`); first item `passthrough` gates whether host Termux binaries ride a normal container's PATH. | none |
-| `update` | `update.py` | Update this package (release wheel → local pip install) and the nproot runtime (release zip, whitelist-checked, rename-over-running-binary install). Optional `PD_GITHUB_TOKEN` for API rate limits. Exempt from the proot probe. | none |
+| `update` | `update.py` | Update this package (release wheel → local pip install) and nproot (allowlisted zip, rename over running binary). `--nightly` selects only nproot: latest successful main push in `nproot-ci.yml`, pinned nightly.link artifact ID, mandatory GitHub SHA-256 and build check. Optional `PD_GITHUB_TOKEN` for API rate limits. Exempt from the proot probe. | none |
 | `version` (`v`, `ver`) | `version.py` | Print the fork version, 8-hex build hash (PD_BUILD_HASH > git probe > unknown), the resolved container runtime and the UI language. Exempt from the proot probe like `help`; pipe-safe stdout. | none |
 | `web` | `web.py`, `webui_page.py` | Serve the local web panel: fast reads call the non-printing data layer in-process, long ops run the CLI command entry points on worker threads (fabricated Namespaces, live stdout/stderr capture, one job at a time). Loopback-only + bearer token by default. Exempt from the proot probe. | none |
 

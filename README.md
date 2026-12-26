@@ -281,6 +281,9 @@ pd update                   # 更新 pd 本体 + nproot 运行时
 pd update --pd-only         # 只更新 pd 本体
 pd update --runtime-only    # 只更新 nproot
 pd update --force           # 已是最新也重装
+pd update --nightly --check # 查看 nproot 最新成功构建
+pd update --nightly         # 只安装 nproot 测试版（arm64）
+pd update --nightly --force # 强制重装测试版
 ```
 
 - **pd 本体**：从 Release 下载预编译 wheel（`proot_distro_i18n-<版本>-py3-none-any.whl`）
@@ -288,9 +291,11 @@ pd update --force           # 已是最新也重装
 - **nproot 运行时**：下载本机架构的 `nproot-android-<arch>.zip`，白名单校验压缩包
   成员后原子替换（正在运行的会话继续用旧版，新会话用新版）。
 
-**取件渠道说明**：更新只来自两个仓库的 GitHub Releases——`publish.yml` 只在推送
-`v*` tag 时构建并上传 wheel，所以**必须有新 tag 才有得更新**；CI 的每次 push 构建
-（`tests.yml` 的产物）不经 nightly.link 之类的渠道对外分发。等不及 tag 的源码获取：
+**默认走 GitHub Releases**。从 v5.12.0 起，`--nightly` 可从 nightly.link 下载
+nproot 主分支最近一次成功的 GitHub Actions 推送构建，并校验 GitHub 提供的 SHA-256。
+它不更新 pd 本体，也不能与 `--pd-only` 同用。测试版可能不稳定，产物过期或校验失败
+时不会安装。此选项只对本次有效；下次普通更新会回到正式版渠道。
+要立即切回正式版，运行 `pd update --runtime-only --force`。提前获取 pd 本体源码：
 
 ```bash
 pip install --upgrade git+https://github.com/masgzy/proot-distro-i18n.git
@@ -373,8 +378,8 @@ pytest                       # live 标记的用例需 RUN_LIVE_TESTS=1（会碰
   新语言复制一份改名为 `<locale>.json` 并在 `i18n.py` 的 `AVAILABLE_LANGUAGES`
   登记。
 - **发布流程**：推送 `v*` tag → `publish.yml` 构建 wheel/sdist 附到 GitHub Release
-  （含构建证明）；`tests.yml` 在每次 push / PR 跑单测。**CI 中间构建不经
-  nightly.link 等渠道分发**，对外只有 Release；内置 `pd web` 管理面板
+  （含构建证明）；`tests.yml` 在每次 push / PR 跑单测。仅 nproot 支持
+  `--nightly`；内置 `pd web` 管理面板
   （`proot_distro/commands/web.py` + `webui_page.py`）。
 
 ## 许可证
