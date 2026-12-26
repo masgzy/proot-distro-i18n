@@ -270,7 +270,7 @@ details summary{cursor:pointer;color:var(--sub);font-size:.88rem;margin:.4rem 0}
     <h2>检查 / 执行更新</h2>
     <p class="hint">
       更新取自 <b>GitHub Releases</b>（pd 本体与 nproot 运行时各自的仓库），
-      所以只有发了新 tag 才有得更新；CI 构建产物不经 nightly.link 分发。
+      如需 nproot 测试版，请在终端执行 <code>pd update --nightly</code>（仅 arm64）。
       源码方式安装的升级请自行
       <code>pip install --upgrade git+https://github.com/masgzy/proot-distro-i18n.git</code>。
     </p>

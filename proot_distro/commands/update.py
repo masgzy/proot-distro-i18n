@@ -47,6 +47,7 @@ read from ``PD_GITHUB_TOKEN`` / ``GITHUB_TOKEN`` / ``GH_TOKEN`` only
 when the user exports it (API rate limits on shared networks are the
 typical reason to). A token is never hardcoded, never logged.
 
+``--nightly`` selects only the runtime, from a successful main push.
 ``--check`` reports what is available without changing anything.
 Everything runs over verified TLS (see helpers.download); redirects
 are policy-checked like every other download in this program.
@@ -570,8 +571,42 @@ def _install_nproot_file(staging: str, rel: str, target_dir: str) -> None:
                 pass
 
 
-def _update_nproot(check_only: bool, insecure: bool, force: bool) -> bool:
-    """Install/refresh the nproot runtime from its latest release.
+def _nightly_asset() -> tuple:
+    """Pin a main push by artifact ID; trust GitHub, not the relay."""
+    if get_device_cpu_arch() != "aarch64":
+        raise RuntimeError(_("The nproot nightly is only available for arm64."))
+    base = f"https://api.github.com/repos/{NPROOT_REPO}/actions"
+    runs = _github_api(
+        f"{base}/workflows/nproot-ci.yml/runs?branch=main&event=push"
+        "&status=success&per_page=1"
+    ).get("workflow_runs")
+    run = runs[0] if isinstance(runs, list) and runs else None
+    if not (isinstance(run, dict) and run.get("event") == "push"
+            and run.get("head_branch") == "main"
+            and run.get("conclusion") == "success"
+            and type(run.get("id")) is int and run["id"] > 0
+            and isinstance(run.get("head_sha"), str)
+            and re.fullmatch(r"[0-9a-f]{40}", run["head_sha"])):
+        raise RuntimeError(_("No successful nproot main build found."))
+    artifacts = _github_api(f"{base}/runs/{run['id']}/artifacts").get("artifacts")
+    name = "nproot-android-arm64"
+    if isinstance(artifacts, list):
+        for item in artifacts:
+            if not isinstance(item, dict) or item.get("name") != name:
+                continue
+            aid = item.get("id")
+            digest = item.get("digest")
+            if (item.get("expired") is False and type(aid) is int and aid > 0
+                    and isinstance(digest, str)
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+                url = f"https://nightly.link/{NPROOT_REPO}/actions/artifacts/{aid}.zip"
+                return "nightly-" + run["head_sha"][:8], url, name + ".zip", digest[7:]
+    raise RuntimeError(_("No unexpired nproot artifact with a SHA-256 digest found."))
+
+
+def _update_nproot(check_only: bool, insecure: bool, force: bool,
+                   nightly: bool = False) -> bool:
+    """Install/refresh the nproot runtime from a release or nightly.
 
     Returns True when an update was applied (or is available, under
     --check), False when already current. Skips the whole target with
@@ -586,8 +621,10 @@ def _update_nproot(check_only: bool, insecure: bool, force: bool) -> bool:
             "the nproot self-update never runs with '--allow-insecure': "
             "it downloads a binary this program will exec. Fix the trust "
             "store instead, or download the zip by hand."))
-    release = _latest_release(NPROOT_REPO)
-    tag, url, name, sha = _nproot_asset_for_device(release)
+    if nightly:
+        tag, url, name, sha = _nightly_asset()
+    else:
+        tag, url, name, sha = _nproot_asset_for_device(_latest_release(NPROOT_REPO))
     if not url:
         device = get_device_cpu_arch()
         if check_only:
@@ -601,6 +638,10 @@ def _update_nproot(check_only: bool, insecure: bool, force: bool) -> bool:
 
     current_path = find_nproot_bin()
     current_hash = _read_nproot_version(current_path) if current_path else ""
+
+    if nightly and not force and tag == f"nightly-{current_hash}":
+        log_info(_("nproot {tag} is already installed.", tag=tag))
+        return False
 
     if check_only:
         state = (_("not installed") if not current_path
@@ -620,7 +661,12 @@ def _update_nproot(check_only: bool, insecure: bool, force: bool) -> bool:
         staging = os.path.join(tmpdir, "staging")
         os.makedirs(staging, exist_ok=True)
         installed = _extract_nproot_zip(zip_path, staging)
+        if nightly and not {"host-census", "preload/libnproot.so",
+                            "preload/libnproot-musl.so"}.issubset(installed):
+            raise RuntimeError(_("Incomplete nproot nightly archive."))
         new_hash = _read_nproot_version(os.path.join(staging, "nproot"))
+        if nightly and tag != f"nightly-{new_hash}":
+            raise RuntimeError(_("The nproot build does not match the workflow commit."))
         if (new_hash and current_hash and new_hash == current_hash
                 and not force):
             log_info(_("nproot {hash} is already installed (latest "
@@ -675,16 +721,23 @@ def command_update(args) -> None:
     force = bool(getattr(args, "force", False))
     pd_only = bool(getattr(args, "pd_only", False))
     runtime_only = bool(getattr(args, "runtime_only", False))
+    nightly = bool(getattr(args, "nightly", False))
 
     msg()
     try:
         applied = False
-        if not runtime_only:
+        if nightly and pd_only:
+            raise RuntimeError(_("--nightly cannot be combined with --pd-only."))
+        if not runtime_only and not nightly:
             applied = _update_pd(check_only, insecure, force) or applied
-        if not pd_only:
+        if nightly:
+            applied = _update_nproot(check_only, insecure, force, nightly=True)
+        elif not pd_only:
             applied = _update_nproot(check_only, insecure, force) or applied
         if check_only:
-            if applied:
+            if applied and nightly:
+                log_info(_("Run '{cmd} update --nightly' to apply.", cmd=PROGRAM_NAME))
+            elif applied:
                 log_info(_("Updates available: run '{cmd} update' to "
                            "apply.", cmd=PROGRAM_NAME))
             else:

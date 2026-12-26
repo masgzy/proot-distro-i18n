@@ -1142,7 +1142,7 @@ HELP_PAGES = {
         ],
     },
     "update": {
-        "usage": "update [--check] [--pd-only | --runtime-only] [--force]",
+        "usage": "update [--check] [--pd-only | --runtime-only [--nightly] | --nightly] [--force]",
         "summary": (
             "Update this program and the nproot runtime (fork-"
             "specific). Replaces the manual 'pip install --upgrade "
@@ -1161,6 +1161,7 @@ HELP_PAGES = {
             ("--pd-only", "update this program; leave nproot alone."),
             ("--runtime-only", "update the nproot runtime; leave this "
              "program alone."),
+            ("--nightly", "only update nproot from the latest successful main push (arm64, SHA-256 verified)."),
             ("--force", "reinstall even when up to date."),
             ("--allow-insecure", "accept self-signed/expired "
              "certificates and downgraded HTTP redirects."),
@@ -1170,6 +1171,7 @@ HELP_PAGES = {
             f"{PROGRAM_NAME} update --check",
             f"{PROGRAM_NAME} update",
             f"{PROGRAM_NAME} update --runtime-only",
+            f"{PROGRAM_NAME} update --nightly --check",
             f"{PROGRAM_NAME} update --pd-only --force",
         ],
         "footer": [

@@ -853,7 +853,7 @@ HELP_PAGES = {
     },
 
     "update": {
-        "usage": "update [--check] [--pd-only | --runtime-only] [--force]",
+        "usage": "update [--check] [--pd-only | --runtime-only [--nightly] | --nightly] [--force]",
         "summary": (
             "更新 pd 本体与 nproot 运行时（本 fork 特有）。替代手工"
             "「pip install --upgrade git+...」: GitHub Releases 提供"
@@ -867,6 +867,7 @@ HELP_PAGES = {
             ("--check", "只报告可用更新，不做任何改动。"),
             ("--pd-only", "只更新 pd 本体，不动 nproot。"),
             ("--runtime-only", "只更新 nproot 运行时，不动 pd 本体。"),
+            ("--nightly", "只更新 nproot 到主分支最近成功的测试构建（arm64），校验 SHA-256。"),
             ("--force", "已是最新也重装。"),
             ("--allow-insecure", "接受自签/过期证书与降级 HTTP 重定向。"),
             ("-q, --quiet", "静默模式。"),
@@ -875,6 +876,7 @@ HELP_PAGES = {
             f"{PROGRAM_NAME} update --check",
             f"{PROGRAM_NAME} update",
             f"{PROGRAM_NAME} update --runtime-only",
+            f"{PROGRAM_NAME} update --nightly --check",
             f"{PROGRAM_NAME} update --pd-only --force",
         ],
         "footer": [

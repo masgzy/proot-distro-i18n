@@ -299,6 +299,8 @@ def _update(sub):
         "--check", dest="check", action="store_true",
         help="only report what is available; change nothing",
     )
+    p.add_argument("--nightly", action="store_true",
+                   help="only update nproot from the latest successful main build")
     scope = p.add_mutually_exclusive_group()
     scope.add_argument(
         "--pd-only", dest="pd_only", action="store_true",
