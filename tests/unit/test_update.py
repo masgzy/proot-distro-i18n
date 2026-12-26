@@ -500,6 +500,42 @@ def test_nightly_rejects_untrusted_run(nightly, key, value):
         update_mod._nightly_asset()
 
 
+def test_fork_version_requires_matching_module(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from proot_distro import constants
+
+    def lookup(name):
+        assert name == "proot-distro-i18n"
+        return SimpleNamespace(version="5.12.0", locate_file=lambda path: tmp_path / path,
+                               read_text=lambda name: metadata.get(name))
+
+    metadata = {"WHEEL": "Wheel-Version: 1.0"}
+    monkeypatch.setattr(constants, "distribution", lookup)
+    module = tmp_path / "proot_distro" / "constants.py"
+    module.parent.mkdir()
+    module.touch()
+    assert constants._installed_version() == "rolling"
+    monkeypatch.setattr(constants, "__file__", str(module))
+    assert constants._installed_version() == "5.12.0"
+    metadata.clear()
+    assert constants._installed_version() == "rolling"
+
+
+def test_nightly_hint_in_chinese(nightly, monkeypatch):
+    from argparse import Namespace
+    from proot_distro import i18n
+
+    messages = []
+    monkeypatch.setattr(update_mod, "log_info", messages.append)
+    original = i18n.get_language(), i18n.get_language_source()
+    try:
+        i18n.set_language("zh_CN")
+        update_mod.command_update(Namespace(nightly=True, check=True))
+        assert any("update --nightly" in m and "安装测试版" in m for m in messages)
+    finally:
+        i18n.set_language(*original)
+
+
 def test_nightly_check_only(nightly, monkeypatch):
     from argparse import Namespace
     monkeypatch.setattr(update_mod, "_update_pd", lambda *a: pytest.fail("pd update"))
